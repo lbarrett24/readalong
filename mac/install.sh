@@ -1,9 +1,14 @@
 #!/bin/bash
-# ReadAlong installer for macOS. Run with:
-#   curl -fsSL https://raw.githubusercontent.com/omeedia/readalong/main/mac/install.sh | RA_ID=... RA_SECRET=... bash
+# ReadAlong installer for macOS. Run with (replace OWNER with your GitHub username):
+#   curl -fsSL https://raw.githubusercontent.com/OWNER/readalong/main/mac/install.sh | RA_REPO=OWNER/readalong RA_ID=... RA_SECRET=... bash
+# RA_ID / RA_SECRET are your own Google "Desktop app" OAuth client. They are never stored in the repo.
 # Rerunning it updates the converter and keeps your settings and Google sign-in.
 set -euo pipefail
-BASE="https://raw.githubusercontent.com/omeedia/readalong/main/mac"
+REPO="${RA_REPO:-omeedia/readalong}"
+RAW="https://raw.githubusercontent.com/$REPO/main"
+BASE="$RAW/mac"
+ACCESS="$(curl -fsSL "$RAW/config.js" | sed -n "s/.*driveAccess: *'\([a-z-]*\)'.*/\1/p" | head -1)"
+ACCESS="${ACCESS:-full}"
 DIR="$HOME/ReadAlong"
 PLIST="$HOME/Library/LaunchAgents/com.readalong.worker.plist"
 
@@ -24,7 +29,7 @@ if [ ! -f "$DIR/config.json" ]; then
     echo "Missing RA_ID / RA_SECRET. Use the full install command you were given."; exit 1
   fi
   umask 077
-  printf '{"client_id": "%s", "client_secret": "%s", "voice": "af_heart", "speed": 1.0}\n' "$RA_ID" "$RA_SECRET" > "$DIR/config.json"
+  printf '{"client_id": "%s", "client_secret": "%s", "voice": "af_heart", "speed": 1.0, "drive_access": "%s"}\n' "$RA_ID" "$RA_SECRET" "$ACCESS" > "$DIR/config.json"
   umask 022
 fi
 

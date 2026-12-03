@@ -148,7 +148,7 @@ h2.sec{font:600 13px/1 Inter,sans-serif;color:var(--mute);margin:30px 0 10px;tex
 
 <script>
 {
-const CFG = window.READALONG_CONFIG || {};
+const CFG = window.READALONG_CONFIG || {}; CFG.clientId = CFG.webClientId || CFG.clientId;
 const $ = s => document.querySelector(s);
 const au = $('#au'), text = $('#text');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -164,7 +164,7 @@ const cleanTitle = t => String(t || '').replace(/\.(epub|readalong\.zip)$/i, '')
 const cleanAuthor = a => { a = String(a || '').replace(/_+$/, '').trim(); const m = a.match(/^([^,]+),\s*(.+)$/); return m && !/,/.test(m[2]) ? m[2] + ' ' + m[1] : a; };
 
 /* ======================= Google auth (implicit redirect flow, works in home-screen apps) ======================= */
-const SCOPE = 'https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/drive.appdata';
+const SCOPE = (CFG.driveAccess === 'app-files' ? 'https://www.googleapis.com/auth/drive.file' : 'https://www.googleapis.com/auth/drive') + ' https://www.googleapis.com/auth/drive.appdata';
 const API = 'https://www.googleapis.com/drive/v3', UP = 'https://www.googleapis.com/upload/drive/v3';
 const here = location.origin + location.pathname;
 (function takeToken(){

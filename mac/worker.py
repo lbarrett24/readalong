@@ -35,7 +35,8 @@ HOME = Path(os.environ.get("READALONG_HOME", Path.home() / "ReadAlong"))
 sys.path.insert(0, str(HOME))
 CONFIG = HOME / "config.json"
 TOKEN = HOME / "token.json"
-SCOPES = ["https://www.googleapis.com/auth/drive"]
+SCOPE_BY_ACCESS = {"full": "https://www.googleapis.com/auth/drive",
+                   "app-files": "https://www.googleapis.com/auth/drive.file"}
 API = "https://www.googleapis.com/drive/v3"
 UPLOAD = "https://www.googleapis.com/upload/drive/v3"
 FOLDER = "application/vnd.google-apps.folder"
@@ -47,8 +48,12 @@ def log(*a):
 
 def cfg():
     c = json.loads(CONFIG.read_text())
-    c.setdefault("voice", "af_heart"); c.setdefault("speed", 1.0)
+    c.setdefault("voice", "af_heart"); c.setdefault("speed", 1.0); c.setdefault("drive_access", "full")
     return c
+
+
+def scopes():
+    return [SCOPE_BY_ACCESS.get(cfg()["drive_access"], SCOPE_BY_ACCESS["full"])]
 
 
 # ---------------------------------------------------------------- auth
@@ -57,7 +62,7 @@ def creds(interactive=False):
     from google.auth.transport.requests import Request
     c = None
     if TOKEN.exists():
-        c = Credentials.from_authorized_user_file(str(TOKEN), SCOPES)
+        c = Credentials.from_authorized_user_file(str(TOKEN), scopes())
     if c and c.valid:
         return c
     if c and c.expired and c.refresh_token:
@@ -73,7 +78,7 @@ def creds(interactive=False):
         "client_id": conf["client_id"], "client_secret": conf["client_secret"],
         "auth_uri": "https://accounts.google.com/o/oauth2/auth",
         "token_uri": "https://oauth2.googleapis.com/token",
-        "redirect_uris": ["http://localhost"]}}, SCOPES)
+        "redirect_uris": ["http://localhost"]}}, scopes())
     c = flow.run_local_server(port=0, prompt="consent", access_type="offline",
                               success_message="ReadAlong is connected to Google Drive. You can close this tab.")
     TOKEN.write_text(c.to_json()); os.chmod(TOKEN, 0o600)
