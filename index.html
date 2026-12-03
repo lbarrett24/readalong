@@ -294,6 +294,32 @@ async function downloadBook(item, onProg){
 }
 try { navigator.storage?.persist?.(); } catch {}
 
+/* ======================= covers: read cover.jpg out of the book file in Drive with Range requests ======================= */
+const coverCache = {};
+async function rangeBuf(id, a, b){ return (await g(API + '/files/' + id + '?alt=media', { headers: { Range: `bytes=${a}-${b}` } })).arrayBuffer(); }
+async function remoteCover(item){
+  if (coverCache[item.id] !== undefined) return coverCache[item.id];
+  try { const c = await tx('chunks', 'readonly', st => st.get('cover#' + item.id)); if (c instanceof ArrayBuffer) return coverCache[item.id] = c; } catch {}
+  try {
+    const size = item.size, tl = Math.min(size, 66000), tail = new DataView(await rangeBuf(item.driveId, size - tl, size - 1));
+    let e = -1; for (let i = tl - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { e = i; break; }
+    if (e < 0) return coverCache[item.id] = null;
+    const n = tail.getUint16(e + 10, true), cdSize = tail.getUint32(e + 12, true), cdOff = tail.getUint32(e + 16, true);
+    const cd = new DataView(cdOff >= size - tl ? tail.buffer.slice(cdOff - (size - tl), cdOff - (size - tl) + cdSize) : await rangeBuf(item.driveId, cdOff, cdOff + cdSize - 1));
+    const dec = new TextDecoder(); let p = 0;
+    for (let k = 0; k < n; k++) {
+      const csz = cd.getUint32(p + 20, true), nl = cd.getUint16(p + 28, true), xl = cd.getUint16(p + 30, true), cl = cd.getUint16(p + 32, true), off = cd.getUint32(p + 42, true);
+      const name = dec.decode(new Uint8Array(cd.buffer, p + 46, nl)); p += 46 + nl + xl + cl;
+      if (name !== 'cover.jpg') continue;
+      const lh = new DataView(await rangeBuf(item.driveId, off, off + 29)), start = off + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
+      const buf = await rangeBuf(item.driveId, start, start + csz - 1);
+      tx('chunks', 'readwrite', st => st.put(buf, 'cover#' + item.id)).catch(() => {});
+      return coverCache[item.id] = buf;
+    }
+  } catch (e) { return null; }
+  return coverCache[item.id] = null;
+}
+
 /* ======================= zip (stored entries) read lazily ======================= */
 async function readZip(blob){
   const tailLen = Math.min(blob.size, 66000), tail = new DataView(await blob.slice(blob.size - tailLen).arrayBuffer());
@@ -392,12 +418,15 @@ function render(locals){
   if (!items.length) { sh.innerHTML = `<li class="empty" style="display:block;cursor:default">${token() ? 'No books yet. Tap <b>Add an EPUB</b>. It goes to your Mac for converting and shows up here when it\'s ready.' : 'Sign in to see your library.'}</li>`; return; }
   sh.innerHTML = items.map(b => { const p = store.get('pos:' + b.id, { t: 0 }), pct = b.duration ? Math.min(100, 100 * (p.t || 0) / b.duration) : 0;
     const state = busy[b.id] != null ? `Downloading ${Math.round(busy[b.id] * 100)}%` : b.local ? 'On this device' : `${Math.round((b.size || 0) / 1e6)} MB · tap to download`;
-    return `<li data-id="${esc(b.id)}" tabindex="0">${b.cover ? `<img alt="" data-blob="${esc(b.id)}">` : b.thumb ? `<img alt="" src="${esc(b.thumb)}" referrerpolicy="no-referrer">` : `<div class="nocov">${esc((b.title || '?')[0])}</div>`}
+    return `<li data-id="${esc(b.id)}" tabindex="0">${b.cover ? `<img alt="" data-blob="${esc(b.id)}">` : `<div class="nocov" data-cov="${esc(b.id)}">${esc((b.title || '?')[0])}</div>`}
       <div><b>${esc(b.title)}</b><small>${esc(b.author)}</small><small>${pct > 0.5 ? Math.round(pct) + '% · ' + fmt(b.duration - (p.t || 0)) + ' left' : b.duration ? fmt(b.duration) + ' of audio' : ''}</small>
       <div class="bar"><i style="width:${busy[b.id] != null ? busy[b.id] * 100 : pct}%"></i></div><small class="tag">${state}</small></div>
       ${b.local ? `<button class="ghost" data-del="${esc(b.id)}" aria-label="Remove download from this device">✕</button>` : '<span></span>'}</li>`; }).join('');
   for (const b of items) { const im = sh.querySelector(`img[data-blob="${CSS.escape(b.id)}"]`); if (im && b.cover) im.src = URL.createObjectURL(new Blob([b.cover], { type: 'image/jpeg' })); }
   window.__items = items;
+  for (const b of items) if (!b.cover && b.driveId && token()) remoteCover(b).then(buf => {
+    const ph = sh.querySelector(`[data-cov="${CSS.escape(b.id)}"]`); if (!buf || !ph) return;
+    const im = document.createElement('img'); im.alt = ''; im.dataset.blob = b.id; im.src = URL.createObjectURL(new Blob([buf], { type: 'image/jpeg' })); ph.replaceWith(im); });
 }
 $('#shelf').onclick = async e => {
   const del = e.target.closest('[data-del]');
