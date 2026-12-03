@@ -28,7 +28,7 @@
  --bg:light-dark(#fbfbf8,#121314);--ink:light-dark(#1d1d1b,#d9d7d0);--mute:light-dark(#6c6b66,#8d8b85);
  --line:light-dark(#e6e4dc,#2a2b2d);--dock:light-dark(rgba(251,251,248,.94),rgba(24,25,27,.94));
  --mark:light-dark(#eef59a,#3d4120);--markink:light-dark(#1d1d1b,#f1efe6);--acc:light-dark(#2f5d50,#9cc7b6);
- --btn:light-dark(#efeee8,#222326);--warn:light-dark(#9a3b1e,#f0a58a);--fs:20px}
+ --btn:light-dark(#efeee8,#222326);--hl:light-dark(#d6e9ff,#233b52);--warn:light-dark(#9a3b1e,#f0a58a);--fs:20px}
 *{box-sizing:border-box;min-width:0}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
@@ -75,6 +75,17 @@ h2.sec{font:600 13px/1 Inter,sans-serif;color:var(--mute);margin:30px 0 10px;tex
 #text span{border-radius:4px;transition:background-color .25s,color .25s;cursor:pointer}
 #text span.on{background:var(--mark);color:var(--markink);box-shadow:0 0 0 2px var(--mark);-webkit-box-decoration-break:clone;box-decoration-break:clone}
 #text span.from{text-decoration:underline 2px var(--acc);text-underline-offset:4px}
+#text{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+#text span.hl{background:var(--hl);box-shadow:0 0 0 2px var(--hl);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+#text span.hl.on{background:var(--mark)}
+#text span.sel{background:var(--acc);color:var(--bg);box-shadow:0 0 0 2px var(--acc)}
+#selbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 150px);z-index:7;display:flex;gap:8px;padding:8px;border-radius:18px;background:var(--ink);box-shadow:0 6px 24px rgba(0,0,0,.3);white-space:nowrap}
+#selbar button{background:none;color:var(--bg);font-weight:600;font-size:15px}
+#selbar small{color:var(--bg);opacity:.7;align-self:center;font-size:12.5px;padding:0 4px}
+.hlitem{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:start;border-top:1px solid var(--line);padding:10px 2px}
+.hlitem button.go{background:none;text-align:left;padding:4px 6px;font:400 16px/1.45 Literata,Georgia,serif;border-radius:8px}
+.hlitem small{display:block;color:var(--mute);font:12.5px/1.4 Inter,sans-serif;margin-bottom:3px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 64px);z-index:8;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;font-size:14px;font-weight:500;box-shadow:0 4px 18px rgba(0,0,0,.25)}
 #dock{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--dock);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:10px 14px calc(env(safe-area-inset-bottom) + 10px)}
 .dk{max-width:560px;margin:0 auto}
 .times{display:flex;justify-content:space-between;font-size:12.5px;color:var(--mute);font-variant-numeric:tabular-nums}
@@ -112,10 +123,12 @@ h2.sec{font:600 13px/1 Inter,sans-serif;color:var(--mute);margin:30px 0 10px;tex
   <header id="top">
     <button class="ghost" id="home" aria-label="Library"><svg viewBox="0 0 24 24"><path d="M15.4 4.6 8 12l7.4 7.4-1.4 1.4L5.2 12 14 3.2z"/></svg></button>
     <button id="chbtn" aria-label="Chapters"></button>
+    <button class="ghost" id="hlbtn" aria-label="Highlights"><svg viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg></button>
     <button class="ghost" id="aa" aria-label="Text size and sleep timer"><svg viewBox="0 0 24 24"><path d="M3 19 8.2 5h1.6L15 19h-2.2l-1.3-3.6H6.5L5.2 19zm4.2-5.5h3.6L9 8.3zM16 19l3-8h1.4l3 8h-1.7l-.7-2h-2.6l-.7 2zm2.9-3.4h1.6l-.8-2.4z"/></svg></button>
   </header>
   <article id="text"></article>
   <button id="back" hidden>Back to audio</button>
+  <div id="selbar" hidden><small id="selinfo">Tap more sentences to extend</small><button id="selsave">Highlight</button><button id="selcancel">Cancel</button></div>
   <footer id="dock"><div class="dk">
     <div class="times"><span id="tA">0:00</span><span id="tC"></span><span id="tB">0:00</span></div>
     <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position in chapter">
@@ -124,7 +137,7 @@ h2.sec{font:600 13px/1 Inter,sans-serif;color:var(--mute);margin:30px 0 10px;tex
       <button class="ghost" id="rw" aria-label="Back 15 seconds"><svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/><text x="12" y="16" font-size="6.5" text-anchor="middle" font-family="Inter,sans-serif" font-weight="700">15</text></svg></button>
       <button id="play" aria-label="Play"><svg viewBox="0 0 24 24" id="pi"><path d="M8 5v14l11-7z"/></svg></button>
       <button class="ghost" id="ff" aria-label="Next sentence"><svg viewBox="0 0 24 24"><path d="M6 6v12l8.5-6zm9 0h2v12h-2z"/></svg></button>
-      <button class="ghost sm" id="sleep" aria-label="Sleep timer">Sleep</button>
+      <button class="ghost" id="hlnow" aria-label="Highlight the sentence being read"><svg viewBox="0 0 24 24"><path d="m15.6 3.4 5 5-9.9 9.9H5.7v-5zM4 20h16v2H4z"/></svg></button>
     </div>
   </div></footer>
 </section>
@@ -234,6 +247,34 @@ async function pullPositions(){
     const remote = await (await g(API + '/files/' + posFileId + '?alt=media')).json();
     for (const [id, p] of Object.entries(remote || {})) { const l = store.get('pos:' + id); if (!l || (p.at || 0) > (l.at || 0)) store.set('pos:' + id, p); }
   } catch (e) { if (e.auth) noteSignedOut(); }
+}
+/* highlights: hl:<bookId> = { "s-e": {s, e, at, del} }, synced as highlights.json in Drive app data */
+let hlFileId = null;
+const hlGet = id => store.get('hl:' + id, {});
+const hlAll = () => { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('hl:')) o[k.slice(3)] = store.get(k); } } catch {} return o; };
+async function hlFile(){
+  if (hlFileId) return hlFileId;
+  const r = await gj(API + '/files' + qs({ spaces: 'appDataFolder', q: "name = 'highlights.json'", fields: 'files(id)' }));
+  return hlFileId = r.files[0]?.id || null;
+}
+async function pullHighlights(){
+  if (!token()) return;
+  try { const id = await hlFile(); if (!id) return;
+    const remote = await (await g(API + '/files/' + id + '?alt=media')).json();
+    for (const [book, items] of Object.entries(remote || {})) { const l = hlGet(book);
+      if (!items || typeof items !== 'object') continue;
+      for (const [k, v] of Object.entries(items)) if (v && Number.isInteger(v.s) && Number.isInteger(v.e) && (!l[k] || (v.at || 0) > (l[k].at || 0))) l[k] = v;
+      store.set('hl:' + book, l); }
+  } catch {}
+}
+async function pushHighlights(){
+  if (!token()) return;
+  try { await pullHighlights();
+    const body = JSON.stringify(hlAll());
+    let id = await hlFile();
+    if (!id) id = hlFileId = (await gj(API + '/files', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'highlights.json', parents: ['appDataFolder'] }) })).id;
+    await g(UP + '/files/' + id + '?uploadType=media', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body });
+  } catch {}
 }
 async function pushPositions(){
   clearTimeout(pushTimer); if (!token()) return;
@@ -367,7 +408,8 @@ async function openBook(blob, opts = {}){
   au.src = URL.createObjectURL(z['audio.m4a']);
   au.playbackRate = store.get('rate', 1); $('#rate').textContent = au.playbackRate + '×';
   $('#lib').hidden = true; $('#reader').hidden = false; say('');
-  await Promise.race([pullPositions(), new Promise(r => setTimeout(r, 2500))]);
+  await Promise.race([Promise.all([pullPositions(), pullHighlights()]), new Promise(r => setTimeout(r, 2500))]);
+  paintHighlights();
   const t = store.get('pos:' + bookId, { t: 0 }).t || 0, i = idxAt(t);
   const seekTo = () => { au.currentTime = t; tick(true); };
   au.readyState >= 1 ? seekTo() : au.addEventListener('loadedmetadata', seekTo, { once: true });
@@ -451,7 +493,7 @@ $('#epubIn').onchange = async e => { const f = e.target.files[0]; e.target.value
   if (!token()) { say('Sign in first, so the EPUB can go to your Drive.', true); return; }
   try { const nm = cleanTitle(f.name); say('Uploading ' + nm + '…'); await uploadEpub(f); say(nm + ' is in the queue. Your Mac will pick it up within 5 minutes.'); setTimeout(refresh, 1500); }
   catch (err) { say(err.auth ? 'Sign in again, then retry.' : err.message, true); } };
-$('#home').onclick = () => { au.pause(); savePos(au.currentTime); pushPositions(); $('#reader').hidden = true; $('#lib').hidden = false; scrollTo(0, 0); refresh(); };
+$('#home').onclick = () => { sel = null; paintSel(); au.pause(); savePos(au.currentTime); pushPositions(); $('#reader').hidden = true; $('#lib').hidden = false; scrollTo(0, 0); refresh(); };
 let confirmSheet = () => sheet(`<h3>${esc(store.get('email') || 'Account')}</h3><div class="opts"><button id="so">Sign out</button></div>`,
   el => el.querySelector('#so').onclick = () => { store.set('tok', null); store.set('email', null); store.set('folders', null); $('#sheet').hidden = true; remote = []; refresh(); });
 
@@ -480,7 +522,50 @@ addEventListener('scroll', () => { if (!B || $('#reader').hidden || !au.paused |
   if (Math.abs(readFrom - cur) > 2) { spans[readFrom].classList.add('from'); $('#play').setAttribute('aria-label', 'Play from here'); } else readFrom = -1;
   savePos(starts[readFrom >= 0 ? readFrom : cur]); }, { passive: true });
 $('#back').onclick = () => { follow = true; $('#back').hidden = true; scrollToIdx(cur, true); };
+/* ---------- highlights: long-press a sentence, tap more to extend, then Highlight ---------- */
+let sel = null, pressT = 0, pressXY = null, justPressed = false;
+function paintHighlights(){
+  for (const sp of text.querySelectorAll('span.hl')) sp.classList.remove('hl');
+  for (const h of Object.values(hlGet(bookId))) if (h && !h.del && Number.isInteger(h.s)) for (let i = h.s; i <= h.e && i < spans.length; i++) spans[i].classList.add('hl');
+}
+function paintSel(){ for (const sp of text.querySelectorAll('span.sel')) sp.classList.remove('sel');
+  if (sel) for (let i = sel.a; i <= sel.b; i++) spans[i].classList.add('sel');
+  $('#selbar').hidden = !sel; }
+function addHighlight(a, b){
+  const h = hlGet(bookId), k = a + '-' + b;
+  h[k] = { s: a, e: b, at: Date.now() }; store.set('hl:' + bookId, h); paintHighlights(); pushHighlights();
+  toast('Highlighted');
+}
+function removeHighlight(k){ const h = hlGet(bookId); if (h[k]) { h[k] = { ...h[k], del: true, at: Date.now() }; store.set('hl:' + bookId, h); paintHighlights(); pushHighlights(); } }
+let toastT = 0; function toast(m){ let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.append(t); }
+  t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 1600); }
+text.addEventListener('touchstart', e => { const sp = e.target.closest('span[data-i]'); if (!sp || sel) return;
+  pressXY = [e.touches[0].clientX, e.touches[0].clientY];
+  pressT = setTimeout(() => { justPressed = true; const i = +sp.dataset.i; sel = { a: i, b: i, anchor: i }; paintSel(); navigator.vibrate?.(10); }, 450); }, { passive: true });
+text.addEventListener('touchmove', e => { if (!pressXY) return; const t = e.touches[0];
+  if (Math.hypot(t.clientX - pressXY[0], t.clientY - pressXY[1]) > 10) { clearTimeout(pressT); pressXY = null; } }, { passive: true });
+text.addEventListener('touchend', () => { clearTimeout(pressT); pressXY = null; }, { passive: true });
+text.addEventListener('contextmenu', e => { const sp = e.target.closest('span[data-i]'); if (!sp) return; e.preventDefault();
+  if (!sel) { const i = +sp.dataset.i; sel = { a: i, b: i, anchor: i }; paintSel(); justPressed = true; } });
+$('#selsave').onclick = () => { if (sel) addHighlight(sel.a, sel.b); sel = null; paintSel(); };
+$('#selcancel').onclick = () => { sel = null; paintSel(); };
+$('#hlnow').onclick = () => { if (!B) return; const i = idxAt(au.currentTime); addHighlight(i, i); };
+$('#hlbtn').onclick = hlSheet;
+function hlSheet(){
+  const items = Object.entries(hlGet(bookId)).filter(([, h]) => h && !h.del && Number.isInteger(h.s) && h.s < spans.length).sort((x, y) => x[1].s - y[1].s);
+  const textOf = h => spans.slice(h.s, h.e + 1).map(x => x.textContent).join(' ');
+  sheet(`<h3>Highlights</h3>${items.length ? `<div class="opts"><button id="hlcopy">Copy all</button></div>` : '<p style="margin:6px;color:var(--mute)">Press and hold a sentence to highlight it, or tap the marker button while listening.</p>'}
+    <div>${items.map(([k, h]) => `<div class="hlitem"><button class="go" data-s="${h.s}"><small>${esc(B.chapters[chOf[h.s]]?.title || '')}</small>${esc(textOf(h))}</button><button class="ghost" data-rm="${esc(k)}" aria-label="Remove highlight">✕</button></div>`).join('')}</div>`,
+    el => el.onclick = async e => {
+      const rm = e.target.closest('[data-rm]'); if (rm) { removeHighlight(rm.dataset.rm); hlSheet(); return; }
+      if (e.target.closest('#hlcopy')) { const out = cleanTitle(B.title) + (B.author ? ' - ' + cleanAuthor(B.author) : '') + '\n\n' + items.map(([, h]) => '"' + textOf(h) + '"\n- ' + (B.chapters[chOf[h.s]]?.title || '')).join('\n\n');
+        try { await navigator.clipboard.writeText(out); toast('Copied ' + items.length + ' highlights'); } catch { toast('Copy failed'); } return; }
+      const go = e.target.closest('[data-s]'); if (!go) return; const i = +go.dataset.s;
+      $('#sheet').hidden = true; clearFrom(); au.currentTime = starts[i] + 0.01; follow = true; mark(i, true); scrollToIdx(i, false); savePos(starts[i]); tick(); });
+}
 text.addEventListener('click', e => { const sp = e.target.closest('span[data-i]'); if (!sp) return;
+  if (justPressed) { justPressed = false; return; }
+  if (sel) { const i = +sp.dataset.i; sel.a = Math.min(sel.anchor, i); sel.b = Math.max(sel.anchor, i); paintSel(); return; }
   const i = +sp.dataset.i; clearFrom(); au.currentTime = starts[i] + 0.01; follow = true; $('#back').hidden = true; mark(i, true); savePos(starts[i]); });
 const clearFrom = () => { spans[readFrom]?.classList.remove('from'); readFrom = -1; $('#play').setAttribute('aria-label', au.paused ? 'Play' : 'Pause'); };
 
@@ -560,7 +645,7 @@ function settingsSheet(){
       if (b.dataset.sl != null) { const m = +b.dataset.sl; sleepEOC = m === -1; sleepAt = m > 0 ? Date.now() + m * 60000 : 0; tick(); $('#sheet').hidden = true; return; }
       settingsSheet(); });
 }
-$('#aa').onclick = settingsSheet; $('#sleep').onclick = settingsSheet;
+$('#aa').onclick = settingsSheet;
 document.documentElement.style.setProperty('--fs', store.get('fs', 20) + 'px');
 addEventListener('keydown', e => { if (!B || $('#reader').hidden || e.target.tagName === 'INPUT') return;
   if (e.key === ' ') { e.preventDefault(); toggle(); } if (e.key === 'ArrowLeft') $('#rw').click(); if (e.key === 'ArrowRight') $('#ff').click(); });
