@@ -98,7 +98,8 @@ h2.sec{font:600 13px/1 Inter,sans-serif;color:var(--mute);margin:30px 0 10px;tex
 .sheet{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center}
 .sheet>div{background:var(--bg);width:100%;max-width:560px;max-height:75vh;overflow:auto;border-radius:18px 18px 0 0;padding:14px 14px calc(env(safe-area-inset-bottom) + 14px)}
 .sheet h3{margin:4px 6px 10px;font:600 18px/1.2 Literata,Georgia,serif}
-.list button{display:flex;justify-content:space-between;gap:12px;width:100%;background:none;text-align:left;border-radius:10px;padding:10px 8px}
+.list button{display:grid;grid-template-columns:minmax(0,1fr) 4.5em;align-items:baseline;gap:12px;width:100%;background:none;text-align:left;border-radius:10px;padding:10px 8px}
+.list small{text-align:right}
 .list button.cur{background:var(--btn);font-weight:600}
 .list small{color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
 .opts{display:flex;flex-wrap:wrap;gap:8px;margin:0 6px 16px}
