@@ -1,6 +1,7 @@
 #!/bin/bash
 # ReadAlong installer for macOS. Run with:
-#   curl -fsSL https://raw.githubusercontent.com/omeedia/readalong/main/mac/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/omeedia/readalong/main/mac/install.sh | RA_ID=... RA_SECRET=... bash
+# Rerunning it updates the converter and keeps your settings and Google sign-in.
 set -euo pipefail
 BASE="https://raw.githubusercontent.com/omeedia/readalong/main/mac"
 DIR="$HOME/ReadAlong"
@@ -41,9 +42,7 @@ cat > "$PLIST" <<PL
   </array>
   <key>StartInterval</key><integer>300</integer>
   <key>RunAtLoad</key><true/>
-  <key>ProcessType</key><string>Background</string>
-  <key>LowPriorityIO</key><true/>
-  <key>Nice</key><integer>10</integer>
+  <key>ProcessType</key><string>Standard</string>
   <key>StandardOutPath</key><string>$DIR/worker.log</string>
   <key>StandardErrorPath</key><string>$DIR/worker.log</string>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string></dict>
