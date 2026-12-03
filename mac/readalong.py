@@ -42,6 +42,44 @@ BLOCKS = ["p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "pre", "d
 
 
 # ---------------------------------------------------------------- EPUB -> text
+def find_cover(path, book):
+    """Best-effort cover image: EPUB3 cover-image property, OPF <meta name="cover">,
+    an image named 'cover', then the first image on the first pages."""
+    import ebooklib
+    from bs4 import BeautifulSoup
+    imgs = [it for it in book.get_items() if it.get_type() in (ebooklib.ITEM_IMAGE, ebooklib.ITEM_COVER)]
+    for it in imgs:
+        if "cover-image" in (getattr(it, "properties", None) or []):
+            return it.get_content()
+    try:
+        with zipfile.ZipFile(path) as z:
+            cont = z.read("META-INF/container.xml").decode("utf-8", "ignore")
+            opf = re.search(r'full-path="([^"]+)"', cont).group(1)
+            xml = z.read(opf).decode("utf-8", "ignore")
+        m = (re.search(r'<meta[^>]*name=["\']cover["\'][^>]*content=["\']([^"\']+)', xml)
+             or re.search(r'<meta[^>]*content=["\']([^"\']+)["\'][^>]*name=["\']cover["\']', xml))
+        if m:
+            it = book.get_item_with_id(m.group(1))
+            if it is not None and it.media_type.startswith("image/"):
+                return it.get_content()
+    except Exception:
+        pass
+    for it in imgs:
+        if it.get_type() == ebooklib.ITEM_COVER or "cover" in it.get_name().lower():
+            return it.get_content()
+    by_name = {Path(it.get_name()).name: it for it in imgs}
+    for idref, _ in book.spine[:3]:
+        doc = book.get_item_with_id(idref)
+        if doc is None or doc.get_type() != ebooklib.ITEM_DOCUMENT:
+            continue
+        soup = BeautifulSoup(doc.get_content(), "lxml")
+        for tag in soup.find_all(["img", "image"]):
+            src = tag.get("src") or tag.get("xlink:href") or tag.get("href")
+            if src and Path(src).name in by_name:
+                return by_name[Path(src).name].get_content()
+    return None
+
+
 def load_epub(path):
     import ebooklib
     from ebooklib import epub
@@ -65,13 +103,7 @@ def load_epub(path):
     walk(book.toc)
     toc_by_base = {Path(k).name: v for k, v in toc.items()}
 
-    cover = None
-    for it in book.get_items_of_type(ebooklib.ITEM_COVER) or []:
-        cover = it.get_content(); break
-    if cover is None:
-        for it in book.get_items_of_type(ebooklib.ITEM_IMAGE):
-            if "cover" in it.get_name().lower():
-                cover = it.get_content(); break
+    cover = find_cover(path, book)
 
     chapters = []
     for idref, _ in book.spine:

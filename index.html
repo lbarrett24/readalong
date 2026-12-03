@@ -359,7 +359,20 @@ async function remoteCover(item){
       return coverCache[item.id] = buf;
     }
   } catch (e) { return null; }
-  return coverCache[item.id] = null;
+  return coverCache[item.id] = await openLibraryCover(item);
+}
+/* Fallback for books whose EPUB had no usable cover: look the title up on Open Library (only the title and author are sent) */
+async function openLibraryCover(item){
+  const key = 'olcover:' + item.id, known = store.get(key);
+  if (known !== undefined && known !== null) return known || null;
+  try {
+    const q = new URLSearchParams({ title: cleanTitle(item.title), limit: '5', fields: 'cover_i,title,author_name' });
+    if (item.author) q.set('author', cleanAuthor(item.author).replace(/\./g, ''));
+    const r = await fetch('https://openlibrary.org/search.json?' + q); if (!r.ok) return null;
+    const hit = (await r.json()).docs?.find(d => d.cover_i);
+    const url = hit ? `https://covers.openlibrary.org/b/id/${hit.cover_i}-M.jpg` : '';
+    store.set(key, url); return url || null;
+  } catch { return null; }
 }
 
 /* ======================= zip (stored entries) read lazily ======================= */
@@ -467,9 +480,12 @@ function render(locals){
       ${b.local ? `<button class="ghost" data-del="${esc(b.id)}" aria-label="Remove download from this device">✕</button>` : '<span></span>'}</li>`; }).join('');
   for (const b of items) { const im = sh.querySelector(`img[data-blob="${CSS.escape(b.id)}"]`); if (im && b.cover) im.src = URL.createObjectURL(new Blob([b.cover], { type: 'image/jpeg' })); }
   window.__items = items;
-  for (const b of items) if (!b.cover && b.driveId && token()) remoteCover(b).then(buf => {
+  for (const b of items) if (!b.cover && ((b.driveId && token()) || b.title)) (b.driveId && token() ? remoteCover(b) : openLibraryCover(b)).then(buf => {
     const ph = sh.querySelector(`[data-cov="${CSS.escape(b.id)}"]`); if (!buf || !ph) return;
-    const im = document.createElement('img'); im.alt = ''; im.dataset.blob = b.id; im.src = URL.createObjectURL(new Blob([buf], { type: 'image/jpeg' })); ph.replaceWith(im); });
+    const im = document.createElement('img'); im.alt = '';
+    if (typeof buf === 'string') { im.src = buf; im.referrerPolicy = 'no-referrer'; im.onerror = () => im.replaceWith(ph); }
+    else { im.dataset.blob = b.id; im.src = URL.createObjectURL(new Blob([buf], { type: 'image/jpeg' })); }
+    ph.replaceWith(im); });
 }
 $('#shelf').onclick = async e => {
   const del = e.target.closest('[data-del]');
