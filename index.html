@@ -366,10 +366,13 @@ async function openLibraryCover(item){
   const key = 'olcover:' + item.id, known = store.get(key);
   if (known !== undefined && known !== null) return known || null;
   try {
-    const q = new URLSearchParams({ title: cleanTitle(item.title), limit: '5', fields: 'cover_i,title,author_name' });
-    if (item.author) q.set('author', cleanAuthor(item.author).replace(/\./g, ''));
-    const r = await fetch('https://openlibrary.org/search.json?' + q); if (!r.ok) return null;
-    const hit = (await r.json()).docs?.find(d => d.cover_i);
+    const title = cleanTitle(item.title).split(':')[0], last = cleanAuthor(item.author).split(/\s+/).pop() || '';
+    let hit = null;
+    for (const q of [last && { title, author: last }, { title }].filter(Boolean)) {
+      const r = await fetch('https://openlibrary.org/search.json?' + new URLSearchParams({ ...q, limit: '5', fields: 'cover_i,title' }));
+      if (!r.ok) continue;
+      hit = (await r.json()).docs?.find(d => d.cover_i); if (hit) break;
+    }
     const url = hit ? `https://covers.openlibrary.org/b/id/${hit.cover_i}-M.jpg` : '';
     store.set(key, url); return url || null;
   } catch { return null; }
