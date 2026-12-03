@@ -53,8 +53,10 @@ cat > "$PLIST" <<PL
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string></dict>
 </dict></plist>
 PL
+# Stop the old service and wait until launchd has fully unloaded it, otherwise bootstrap fails with error 5
 launchctl bootout "gui/$(id -u)/com.readalong.worker" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
+for i in $(seq 1 30); do launchctl print "gui/$(id -u)/com.readalong.worker" >/dev/null 2>&1 || break; sleep 1; done
+launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null || { sleep 3; launchctl bootstrap "gui/$(id -u)" "$PLIST"; }
 
 echo
 echo "Done. Drop EPUBs into Google Drive > My Drive > ReadAlong > Inbox."
