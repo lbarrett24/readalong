@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ReadAlong">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#fbfbf8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121314" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>ReadAlong</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="config.js"></script>
+<style>
+/* VOICE: quiet, bedside - the book first, controls out of the way
+   IDEA: a paperback with a highlighter running ahead of your eye
+   PICTURE: the page itself; the current sentence wears a soft marker stroke
+   COLOUR and TYPE: paper white / ink, highlighter yellow-green; night is graphite with a dim marker. Literata for text, Inter for controls
+   LAYOUT: one reading column; slim top bar; a player dock at the thumb */
+:root{color-scheme:light dark;
+ --bg:light-dark(#fbfbf8,#121314);--ink:light-dark(#1d1d1b,#d9d7d0);--mute:light-dark(#6c6b66,#8d8b85);
+ --line:light-dark(#e6e4dc,#2a2b2d);--dock:light-dark(rgba(251,251,248,.94),rgba(24,25,27,.94));
+ --mark:light-dark(#eef59a,#3d4120);--markink:light-dark(#1d1d1b,#f1efe6);--acc:light-dark(#2f5d50,#9cc7b6);
+ --btn:light-dark(#efeee8,#222326);--warn:light-dark(#9a3b1e,#f0a58a);--fs:20px}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;background:var(--btn);border:0;border-radius:12px;min-height:44px;min-width:44px;padding:0 14px;cursor:pointer}
+button:focus-visible,input:focus-visible,label:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.5}
+.ghost{background:none}
+svg{width:22px;height:22px;fill:currentColor;display:block}
+[hidden]{display:none!important}
+
+#lib{max-width:640px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 24px) 20px calc(env(safe-area-inset-bottom) + 40px)}
+.head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+#lib h1{font:600 40px/1.05 Literata,Georgia,serif;margin:0 0 6px;letter-spacing:-.01em}
+#acct{font-size:13px;color:var(--mute);background:none;padding:0;min-height:32px}
+#lib .sub{color:var(--mute);margin:0 0 22px;max-width:46ch}
+.actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.open{display:flex;align-items:center;justify-content:center;gap:10px;min-height:56px;border-radius:16px;background:var(--acc);color:var(--bg);font-weight:600;font-size:17px;cursor:pointer;position:relative}
+.open.alt{background:var(--btn);color:var(--ink);padding:0 16px;font-weight:500;font-size:15px}
+.open input{position:absolute;opacity:0;width:1px;height:1px}
+#msg{color:var(--acc);min-height:22px;margin:10px 0 0;font-size:15px}
+#msg.err{color:var(--warn)}
+#status{margin-top:14px;padding:14px 16px;border-radius:14px;background:var(--btn);font-size:15px}
+#status b{display:block;font-weight:600}
+#status small{color:var(--mute)}
+h2.sec{font:600 13px/1 Inter,sans-serif;color:var(--mute);margin:30px 0 10px;text-transform:none}
+#shelf{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+#shelf li{display:grid;grid-template-columns:60px minmax(0,1fr) auto;gap:14px;align-items:center;padding:10px;border-radius:14px;background:var(--btn);cursor:pointer}
+#shelf img,#shelf .nocov{width:60px;height:88px;object-fit:cover;border-radius:4px;background:var(--line);box-shadow:0 1px 3px rgba(0,0,0,.2)}
+#shelf .nocov{display:grid;place-items:center;font:600 22px Literata,serif;color:var(--mute)}
+#shelf b{display:block;font:600 17px/1.25 Literata,Georgia,serif}
+#shelf small{color:var(--mute);display:block}
+.bar{height:4px;background:var(--line);border-radius:2px;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+.tag{font-size:12px;color:var(--mute);white-space:nowrap}
+.empty{color:var(--mute);padding:18px;border:1px dashed var(--line);border-radius:14px;font-size:15px}
+.signin{margin-top:18px}
+.foot{margin-top:34px;color:var(--mute);font-size:13px;border-top:1px solid var(--line);padding-top:14px}
+
+#top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:6px;padding:calc(env(safe-area-inset-top) + 4px) 8px 4px;background:var(--dock);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+#chbtn{flex:1;background:none;text-align:center;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#text{max-width:36em;margin:0 auto;padding:28px 22px calc(env(safe-area-inset-bottom) + 220px);font:400 var(--fs)/1.62 Literata,Georgia,serif;hyphens:auto;-webkit-hyphens:auto}
+#text h2{font:600 1.35em/1.15 Literata,Georgia,serif;margin:2.4em 0 1.1em;text-wrap:balance}
+#text h2:first-child{margin-top:.6em}
+#text p{margin:0 0 .85em}
+#text span{border-radius:4px;transition:background-color .25s,color .25s;cursor:pointer}
+#text span.on{background:var(--mark);color:var(--markink);box-shadow:0 0 0 2px var(--mark);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+#text span.from{text-decoration:underline 2px var(--acc);text-underline-offset:4px}
+#dock{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--dock);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:10px 14px calc(env(safe-area-inset-bottom) + 10px)}
+.dk{max-width:560px;margin:0 auto}
+.times{display:flex;justify-content:space-between;font-size:12.5px;color:var(--mute);font-variant-numeric:tabular-nums}
+#seek{width:100%;margin:6px 0 4px;accent-color:var(--acc);height:28px}
+.row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;justify-items:center}
+#play{width:64px;height:64px;border-radius:50%;background:var(--acc);color:var(--bg)}
+#play svg{width:30px;height:30px;margin:auto}
+.sm{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;padding:0 10px}
+#back{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 150px);z-index:6;background:var(--ink);color:var(--bg);border-radius:22px;font-weight:600;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.sheet{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center}
+.sheet>div{background:var(--bg);width:100%;max-width:560px;max-height:75vh;overflow:auto;border-radius:18px 18px 0 0;padding:14px 14px calc(env(safe-area-inset-bottom) + 14px)}
+.sheet h3{margin:4px 6px 10px;font:600 18px/1.2 Literata,Georgia,serif}
+.list button{display:flex;justify-content:space-between;gap:12px;width:100%;background:none;text-align:left;border-radius:10px;padding:10px 8px}
+.list button.cur{background:var(--btn);font-weight:600}
+.list small{color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin:0 6px 16px}
+.opts button.cur{background:var(--acc);color:var(--bg)}
+@media (prefers-reduced-motion:reduce){#text span{transition:none}}
+</style>
+</head>
+<body>
+<section id="lib">
+  <div class="head"><h1>ReadAlong</h1><button id="acct" hidden></button></div>
+  <p class="sub">Read or listen to your own books, and switch between the two whenever you like.</p>
+  <div class="actions">
+    <label class="open" id="addEpub"><input type="file" id="epubIn" accept=".epub,application/epub+zip">Add an EPUB</label>
+    <label class="open alt"><input type="file" id="file" accept=".zip,application/zip,application/octet-stream">Open file</label>
+  </div>
+  <div id="msg" role="status"></div>
+  <div id="status" hidden></div>
+  <div class="signin" id="signin" hidden><button class="open" id="signinBtn" style="width:100%">Sign in with Google to see your library</button></div>
+  <h2 class="sec">Library</h2>
+  <ul id="shelf"></ul>
+  <p class="foot">New EPUBs go to Google Drive › ReadAlong › Inbox. Your Mac converts them, and they show up here when they're ready. Books you've opened are kept on this device, so they play offline.</p>
+</section>
+
+<section id="reader" hidden>
+  <header id="top">
+    <button class="ghost" id="home" aria-label="Library"><svg viewBox="0 0 24 24"><path d="M15.4 4.6 8 12l7.4 7.4-1.4 1.4L5.2 12 14 3.2z"/></svg></button>
+    <button id="chbtn" aria-label="Chapters"></button>
+    <button class="ghost" id="aa" aria-label="Text size and sleep timer"><svg viewBox="0 0 24 24"><path d="M3 19 8.2 5h1.6L15 19h-2.2l-1.3-3.6H6.5L5.2 19zm4.2-5.5h3.6L9 8.3zM16 19l3-8h1.4l3 8h-1.7l-.7-2h-2.6l-.7 2zm2.9-3.4h1.6l-.8-2.4z"/></svg></button>
+  </header>
+  <article id="text"></article>
+  <button id="back" hidden>Back to audio</button>
+  <footer id="dock"><div class="dk">
+    <div class="times"><span id="tA">0:00</span><span id="tC"></span><span id="tB">0:00</span></div>
+    <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position in chapter">
+    <div class="row">
+      <button class="ghost sm" id="rate" aria-label="Playback speed">1×</button>
+      <button class="ghost" id="rw" aria-label="Back 15 seconds"><svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/><text x="12" y="16" font-size="6.5" text-anchor="middle" font-family="Inter,sans-serif" font-weight="700">15</text></svg></button>
+      <button id="play" aria-label="Play"><svg viewBox="0 0 24 24" id="pi"><path d="M8 5v14l11-7z"/></svg></button>
+      <button class="ghost" id="ff" aria-label="Next sentence"><svg viewBox="0 0 24 24"><path d="M6 6v12l8.5-6zm9 0h2v12h-2z"/></svg></button>
+      <button class="ghost sm" id="sleep" aria-label="Sleep timer">Sleep</button>
+    </div>
+  </div></footer>
+</section>
+
+<div class="sheet" id="sheet" hidden><div id="sheetIn"></div></div>
+<audio id="au" preload="auto" playsinline></audio>
+
+<script>
+{
+const CFG = window.READALONG_CONFIG || {};
+const $ = s => document.querySelector(s);
+const au = $('#au'), text = $('#text');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = t => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t/3600), m = Math.floor(t%3600/60), s = t%60;
+  return (h ? h + ':' + String(m).padStart(2,'0') : m) + ':' + String(s).padStart(2,'0'); };
+const store = { get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+                set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const say = (m, err) => { $('#msg').textContent = m || ''; $('#msg').classList.toggle('err', !!err); };
+const idOf = (title, dur) => title + '|' + Math.floor(dur);
+
+/* ======================= Google auth (implicit redirect flow, works in home-screen apps) ======================= */
+const SCOPE = 'https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/drive.appdata';
+const API = 'https://www.googleapis.com/drive/v3', UP = 'https://www.googleapis.com/upload/drive/v3';
+const here = location.origin + location.pathname;
+(function takeToken(){
+  if (!location.hash.includes('access_token=') && !location.hash.includes('error=')) return;
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (p.get('access_token')) store.set('tok', { t: p.get('access_token'), exp: Date.now() + (+p.get('expires_in') - 120) * 1000 });
+  else if (p.get('error')) sessionStorage.setItem('authErr', p.get('error'));
+  history.replaceState(null, '', here);
+})();
+const token = () => { const t = store.get('tok'); return t && t.exp > Date.now() ? t.t : null; };
+function signIn(silent){
+  if (!CFG.clientId) { say('Google sign-in is not configured yet.', true); return; }
+  const q = { client_id: CFG.clientId, redirect_uri: here, response_type: 'token', scope: SCOPE, include_granted_scopes: 'true' };
+  if (silent) { q.prompt = 'none'; sessionStorage.setItem('silentAt', Date.now()); }
+  if (store.get('email')) q.login_hint = store.get('email');
+  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams(q);
+}
+async function g(url, opt = {}){
+  const t = token(); if (!t) throw Object.assign(new Error('signed out'), { auth: true });
+  const r = await fetch(url, { ...opt, headers: { ...(opt.headers || {}), Authorization: 'Bearer ' + t } });
+  if (r.status === 401) { store.set('tok', null); throw Object.assign(new Error('signed out'), { auth: true }); }
+  if (!r.ok) throw new Error('Drive error ' + r.status);
+  return r;
+}
+const gj = async (u, o) => (await g(u, o)).json();
+const qs = o => '?' + new URLSearchParams(o);
+
+/* ======================= Drive folders, library, status ======================= */
+async function folderId(name, parent){
+  const r = await gj(API + '/files' + qs({ q: `name = '${name}' and '${parent}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`, fields: 'files(id)' }));
+  if (r.files[0]) return r.files[0].id;
+  return (await gj(API + '/files', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, parents: [parent], mimeType: 'application/vnd.google-apps.folder' }) })).id;
+}
+async function folders(){
+  let f = store.get('folders');
+  if (f && f.root) return f;
+  const root = await folderId('ReadAlong', 'root');
+  f = { root, inbox: await folderId('Inbox', root), library: await folderId('Library', root) };
+  store.set('folders', f); return f;
+}
+async function libraryList(){
+  const f = await folders();
+  const r = await gj(API + '/files' + qs({ q: `'${f.library}' in parents and trashed = false and name contains '.readalong.zip'`,
+    fields: 'files(id,name,size,modifiedTime,appProperties,thumbnailLink)', orderBy: 'modifiedTime desc', pageSize: 200 }));
+  return r.files.map(x => { const p = x.appProperties || {}, title = p.title || x.name.replace(/\.readalong\.zip$/, ''), duration = +(p.duration || 0);
+    return { driveId: x.id, title, author: p.author || '', duration, size: +x.size, thumb: x.thumbnailLink || '', id: idOf(title, duration) }; });
+}
+async function readStatus(){
+  const f = await folders();
+  const r = await gj(API + '/files' + qs({ q: `name = 'status.json' and '${f.root}' in parents and trashed = false`, fields: 'files(id)' }));
+  if (!r.files[0]) return null;
+  return (await g(API + '/files/' + r.files[0].id + '?alt=media')).json();
+}
+async function uploadEpub(file){
+  const f = await folders(), meta = { name: file.name, parents: [f.inbox], mimeType: 'application/epub+zip' };
+  if (file.size < 4.5e6) {
+    const fd = new FormData();
+    fd.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }));
+    fd.append('file', file);
+    await g(UP + '/files?uploadType=multipart', { method: 'POST', body: fd });
+    return;
+  }
+  const init = await g(UP + '/files?uploadType=resumable', { method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Upload-Content-Type': 'application/epub+zip', 'X-Upload-Content-Length': String(file.size) },
+    body: JSON.stringify(meta) });
+  const url = init.headers.get('Location');
+  if (!url) throw new Error('Drive did not accept the upload. Put the EPUB in Drive › ReadAlong › Inbox instead.');
+  const r = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/epub+zip' }, body: file });
+  if (!r.ok) throw new Error('Upload failed (' + r.status + ')');
+}
+
+/* ======================= position sync (Drive app data, private to this app) ======================= */
+let posFileId = null, pushTimer = 0;
+const allPos = () => { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('pos:')) o[k.slice(4)] = store.get(k); } } catch {} return o; };
+async function pullPositions(){
+  if (!token()) return;
+  try {
+    const r = await gj(API + '/files' + qs({ spaces: 'appDataFolder', q: "name = 'positions.json'", fields: 'files(id)' }));
+    if (!r.files[0]) return; posFileId = r.files[0].id;
+    const remote = await (await g(API + '/files/' + posFileId + '?alt=media')).json();
+    for (const [id, p] of Object.entries(remote || {})) { const l = store.get('pos:' + id); if (!l || (p.at || 0) > (l.at || 0)) store.set('pos:' + id, p); }
+  } catch (e) { if (e.auth) noteSignedOut(); }
+}
+async function pushPositions(){
+  clearTimeout(pushTimer); if (!token()) return;
+  const body = JSON.stringify(allPos());
+  try {
+    if (!posFileId) {
+      const r = await gj(API + '/files' + qs({ spaces: 'appDataFolder', q: "name = 'positions.json'", fields: 'files(id)' }));
+      posFileId = r.files[0]?.id || (await gj(API + '/files', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'positions.json', parents: ['appDataFolder'] }) })).id;
+    }
+    await g(UP + '/files/' + posFileId + '?uploadType=media', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body, keepalive: body.length < 60000 });
+  } catch {}
+}
+const schedulePush = () => { clearTimeout(pushTimer); pushTimer = setTimeout(pushPositions, 20000); };
+
+/* ======================= on-device storage (IndexedDB, 8 MB ArrayBuffer chunks; WebKit drops stored Blobs) ======================= */
+let dbP = null;
+const db = () => dbP ||= new Promise((res, rej) => { try { const r = indexedDB.open('readalong', 3);
+  r.onupgradeneeded = () => { const d = r.result; for (const n of [...d.objectStoreNames]) d.deleteObjectStore(n);
+    d.createObjectStore('books', { keyPath: 'id' }); d.createObjectStore('chunks'); };
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } });
+const tx = async (stores, mode, fn) => { const d = await db(); return new Promise((res, rej) => {
+  const t = d.transaction(stores, mode), r = fn(...[].concat(stores).map(n => t.objectStore(n)));
+  t.oncomplete = () => res(r && r.result); t.onerror = t.onabort = () => rej(t.error); }); };
+const localAll = () => tx('books', 'readonly', s => s.getAll()).catch(() => []);
+const CHUNK = 8 << 20;
+const putChunk = (id, k, buf) => tx('chunks', 'readwrite', s => s.put(buf, id + '#' + k));
+async function getFile(b){
+  const parts = [];
+  for (let k = 0; k < b.chunks; k++) { const buf = await tx('chunks', 'readonly', s => s.get(b.id + '#' + k));
+    if (!(buf instanceof ArrayBuffer) || !buf.byteLength) throw new Error('The saved copy is damaged. Remove it and download again.'); parts.push(buf); }
+  const f = new Blob(parts, { type: 'application/zip' });
+  if (f.size !== b.size) throw new Error('The saved copy is incomplete. Remove it and download again.');
+  return f;
+}
+async function delLocal(id){ const b = (await localAll()).find(x => x.id === id);
+  await tx(['books', 'chunks'], 'readwrite', (bs, cs) => { bs.delete(id); for (let k = 0; k < (b?.chunks || 64); k++) cs.delete(id + '#' + k); }); }
+async function saveBlob(id, blob, meta){
+  const n = Math.ceil(blob.size / CHUNK);
+  for (let k = 0; k < n; k++) await putChunk(id, k, await blob.slice(k * CHUNK, (k + 1) * CHUNK).arrayBuffer());
+  await tx('books', 'readwrite', s => s.put({ ...meta, id, chunks: n, size: blob.size, added: Date.now() }));
+}
+async function downloadBook(item, onProg){
+  const r = await g(API + '/files/' + item.driveId + '?alt=media');
+  const total = +(r.headers.get('Content-Length') || item.size), rd = r.body.getReader();
+  let buf = new Uint8Array(CHUNK), fill = 0, k = 0, got = 0;
+  for (;;) {
+    const { done, value } = await rd.read(); if (done) break;
+    let off = 0;
+    while (off < value.length) { const n = Math.min(CHUNK - fill, value.length - off); buf.set(value.subarray(off, off + n), fill); fill += n; off += n;
+      if (fill === CHUNK) { await putChunk(item.id, k++, buf.buffer); buf = new Uint8Array(CHUNK); fill = 0; } }
+    got += value.length; onProg(got / total);
+  }
+  if (fill) await putChunk(item.id, k++, buf.slice(0, fill).buffer);
+  let cover = null;
+  try { const z = await readZip(await getFile({ id: item.id, chunks: k, size: got })); cover = z['cover.jpg'] ? await z['cover.jpg'].arrayBuffer() : null; } catch {}
+  await tx('books', 'readwrite', s => s.put({ id: item.id, title: item.title, author: item.author, duration: item.duration, driveId: item.driveId, cover, chunks: k, size: got, added: Date.now() }));
+}
+try { navigator.storage?.persist?.(); } catch {}
+
+/* ======================= zip (stored entries) read lazily ======================= */
+async function readZip(blob){
+  const tailLen = Math.min(blob.size, 66000), tail = new DataView(await blob.slice(blob.size - tailLen).arrayBuffer());
+  let e = -1; for (let i = tailLen - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('Not a ReadAlong book file');
+  const n = tail.getUint16(e + 10, true), cdSize = tail.getUint32(e + 12, true), cdOff = tail.getUint32(e + 16, true);
+  const cd = new DataView(await blob.slice(cdOff, cdOff + cdSize).arrayBuffer()), dec = new TextDecoder();
+  const out = {}; let p = 0;
+  for (let k = 0; k < n; k++) {
+    const method = cd.getUint16(p + 10, true), size = cd.getUint32(p + 20, true), nl = cd.getUint16(p + 28, true),
+      xl = cd.getUint16(p + 30, true), cl = cd.getUint16(p + 32, true), off = cd.getUint32(p + 42, true);
+    const name = dec.decode(new Uint8Array(cd.buffer, p + 46, nl)); p += 46 + nl + xl + cl;
+    const lh = new DataView(await blob.slice(off, off + 30).arrayBuffer());
+    const start = off + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
+    if (method !== 0) throw new Error('Book file is compressed; re-run the converter');
+    out[name] = blob.slice(start, start + size, name.endsWith('.m4a') ? 'audio/mp4' : name.endsWith('.jpg') ? 'image/jpeg' : '');
+  }
+  if (!out['book.json'] || !out['audio.m4a']) throw new Error('Not a ReadAlong book file');
+  return out;
+}
+
+/* ======================= reader state ======================= */
+let B = null, S = [], starts = [], chOf = [], spans = [], cur = -1, follow = true, readFrom = -1, bookId = '', coverURL = '';
+let sleepAt = 0, sleepEOC = false, lastSave = 0, userScrolledAt = 0;
+const RATES = [1, 1.1, 1.25, 1.5, 1.75, 2, 0.8, 0.9];
+const idxAt = t => { let lo = 0, hi = starts.length - 1, r = 0; while (lo <= hi) { const m = (lo + hi) >> 1; if (starts[m] <= t + 0.02) { r = m; lo = m + 1; } else hi = m - 1; } return r; };
+const chStart = c => B.chapters[c].start, chEnd = c => c + 1 < B.chapters.length ? B.chapters[c + 1].start : B.duration;
+
+async function openBook(blob, opts = {}){
+  say('Opening…');
+  const z = await readZip(blob);
+  B = JSON.parse(await z['book.json'].text());
+  bookId = opts.id || idOf(B.title, B.duration);
+  S = []; starts = []; chOf = []; cur = -1; delete $('#chbtn').dataset.c;
+  if (au.src) URL.revokeObjectURL(au.src);
+  let html = '';
+  B.chapters.forEach((c, ci) => {
+    html += `<h2 id="c${ci}">${esc(c.title)}</h2>`;
+    for (const para of c.paras) html += '<p>' + para.map(([t, s, e]) => { const i = S.length; S.push({ s, e }); starts.push(s); chOf.push(ci);
+      return `<span data-i="${i}">${esc(t)}</span>`; }).join(' ') + '</p>';
+  });
+  text.innerHTML = html; spans = [...text.querySelectorAll('span[data-i]')];
+  if (coverURL) URL.revokeObjectURL(coverURL);
+  coverURL = z['cover.jpg'] ? URL.createObjectURL(z['cover.jpg']) : '';
+  au.src = URL.createObjectURL(z['audio.m4a']);
+  au.playbackRate = store.get('rate', 1); $('#rate').textContent = au.playbackRate + '×';
+  $('#lib').hidden = true; $('#reader').hidden = false; say('');
+  await Promise.race([pullPositions(), new Promise(r => setTimeout(r, 2500))]);
+  const t = store.get('pos:' + bookId, { t: 0 }).t || 0, i = idxAt(t);
+  const seekTo = () => { au.currentTime = t; tick(true); };
+  au.readyState >= 1 ? seekTo() : au.addEventListener('loadedmetadata', seekTo, { once: true });
+  mark(i, true); follow = true; readFrom = -1;
+  requestAnimationFrame(() => scrollToIdx(i, false));
+  if (opts.save) saveBlob(bookId, blob, { title: B.title, author: B.author, duration: B.duration,
+    cover: z['cover.jpg'] ? await z['cover.jpg'].arrayBuffer() : null }).catch(() => {});
+  updateMeta(); tick(true);
+}
+
+/* ======================= library screen ======================= */
+let remote = [], busy = {};
+function noteSignedOut(){ $('#signin').hidden = !CFG.clientId; $('#acct').hidden = true; }
+async function refresh(){
+  const locals = await localAll();
+  const tok = token();
+  if (!tok && CFG.clientId) {
+    const err = sessionStorage.getItem('authErr'), tried = +sessionStorage.getItem('silentAt') || 0;
+    if (!err && Date.now() - tried > 60000 && store.get('email')) return signIn(true);
+    noteSignedOut();
+  } else if (tok) {
+    $('#signin').hidden = true; sessionStorage.removeItem('authErr');
+    $('#acct').hidden = false; $('#acct').textContent = store.get('email') || 'Signed in';
+    try {
+      if (!store.get('email')) { const a = await gj(API + '/about?fields=user(emailAddress)'); store.set('email', a.user.emailAddress); $('#acct').textContent = a.user.emailAddress; }
+      [remote] = await Promise.all([libraryList(), pullPositions()]);
+      showStatus(await readStatus().catch(() => null));
+    } catch (e) { if (e.auth) noteSignedOut(); else say(e.message, true); }
+  }
+  render(locals);
+}
+function showStatus(s){
+  const el = $('#status');
+  if (!s || s.state === 'idle' || (Date.now() / 1000 - s.updated > 6 * 3600 && s.state !== 'failed')) { el.hidden = true; return; }
+  const q = (s.queue || []).length;
+  el.hidden = false;
+  if (s.state === 'failed') el.innerHTML = `<b>Couldn't convert ${esc(s.file)}</b><small>${esc(s.message)}. It was moved to ReadAlong › Failed.</small>`;
+  else el.innerHTML = `<b>Converting ${esc((s.file || '').replace(/\.epub$/i, ''))} · ${Math.round((s.progress || 0) * 100)}%</b>
+    <small>${s.eta ? 'About ' + fmt(s.eta) + ' left' : esc(s.message || '')}${q ? ' · ' + q + ' more waiting' : ''}</small>
+    <div class="bar"><i style="width:${Math.round((s.progress || 0) * 100)}%"></i></div>`;
+}
+function render(locals){
+  const byId = new Map();
+  for (const r of remote) byId.set(r.id, { ...r });
+  for (const l of locals) byId.set(l.id, { ...(byId.get(l.id) || {}), ...l, local: true });
+  const items = [...byId.values()].sort((a, b) => (store.get('pos:' + b.id, {}).at || b.added || 0) - (store.get('pos:' + a.id, {}).at || a.added || 0));
+  const sh = $('#shelf'); sh.querySelectorAll('img[data-blob]').forEach(im => URL.revokeObjectURL(im.src));
+  if (!items.length) { sh.innerHTML = `<li class="empty" style="display:block;cursor:default">${token() ? 'No books yet. Tap <b>Add an EPUB</b>. It goes to your Mac for converting and shows up here when it\'s ready.' : 'Sign in to see your library, or open a book file.'}</li>`; return; }
+  sh.innerHTML = items.map(b => { const p = store.get('pos:' + b.id, { t: 0 }), pct = b.duration ? Math.min(100, 100 * (p.t || 0) / b.duration) : 0;
+    const state = busy[b.id] != null ? `Downloading ${Math.round(busy[b.id] * 100)}%` : b.local ? 'On this device' : `${Math.round((b.size || 0) / 1e6)} MB · tap to download`;
+    return `<li data-id="${esc(b.id)}" tabindex="0">${b.cover ? `<img alt="" data-blob="${esc(b.id)}">` : b.thumb ? `<img alt="" src="${esc(b.thumb)}" referrerpolicy="no-referrer">` : `<div class="nocov">${esc((b.title || '?')[0])}</div>`}
+      <div><b>${esc(b.title)}</b><small>${esc(b.author)}</small><small>${pct > 0.5 ? Math.round(pct) + '% · ' + fmt(b.duration - (p.t || 0)) + ' left' : b.duration ? fmt(b.duration) + ' of audio' : ''}</small>
+      <div class="bar"><i style="width:${busy[b.id] != null ? busy[b.id] * 100 : pct}%"></i></div><small class="tag">${state}</small></div>
+      ${b.local ? `<button class="ghost" data-del="${esc(b.id)}" aria-label="Remove download from this device">✕</button>` : '<span></span>'}</li>`; }).join('');
+  for (const b of items) { const im = sh.querySelector(`img[data-blob="${CSS.escape(b.id)}"]`); if (im && b.cover) im.src = URL.createObjectURL(new Blob([b.cover], { type: 'image/jpeg' })); }
+  window.__items = items;
+}
+$('#shelf').onclick = async e => {
+  const del = e.target.closest('[data-del]');
+  if (del) { e.stopPropagation(); await delLocal(del.dataset.del).catch(() => {}); refresh(); return; }
+  const li = e.target.closest('li[data-id]'); if (!li) return;
+  const item = (window.__items || []).find(x => x.id === li.dataset.id); if (!item || busy[item.id] != null) return;
+  try {
+    if (!item.local) {
+      busy[item.id] = 0; render(await localAll());
+      await downloadBook(item, f => { busy[item.id] = f; const bar = li.querySelector('.bar i'), tag = li.querySelector('.tag');
+        if (bar) bar.style.width = f * 100 + '%'; if (tag) tag.textContent = 'Downloading ' + Math.round(f * 100) + '%'; });
+      delete busy[item.id];
+    }
+    const b = (await localAll()).find(x => x.id === item.id);
+    await openBook(await getFile(b), { id: b.id });
+  } catch (err) { delete busy[item.id]; if (err.auth) { noteSignedOut(); say('Sign in again to download.', true); } else say(err.message || 'Could not open that book', true); render(await localAll()); }
+};
+$('#shelf').onkeydown = e => { if (e.key === 'Enter') e.target.closest('li')?.click(); };
+$('#signinBtn').onclick = () => { sessionStorage.removeItem('authErr'); signIn(false); };
+$('#acct').onclick = () => { if (confirmSheet) confirmSheet(); };
+$('#epubIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (!token()) { say('Sign in first, so the EPUB can go to your Drive.', true); return; }
+  try { say('Uploading ' + f.name + '…'); await uploadEpub(f); say(f.name + ' is in the queue. Your Mac will pick it up within 5 minutes.'); setTimeout(refresh, 1500); }
+  catch (err) { say(err.auth ? 'Sign in again, then retry.' : err.message, true); } };
+$('#file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { await openBook(f, { save: true }); } catch (err) { say(err.message || 'Could not open that file', true); } };
+$('#home').onclick = () => { au.pause(); savePos(au.currentTime); pushPositions(); $('#reader').hidden = true; $('#lib').hidden = false; scrollTo(0, 0); refresh(); };
+let confirmSheet = () => sheet(`<h3>${esc(store.get('email') || 'Account')}</h3><div class="opts"><button id="so">Sign out</button></div>`,
+  el => el.querySelector('#so').onclick = () => { store.set('tok', null); store.set('email', null); store.set('folders', null); $('#sheet').hidden = true; remote = []; refresh(); });
+
+/* ======================= highlighting & scrolling ======================= */
+function mark(i, quiet){
+  if (i === cur) return;
+  spans[cur]?.classList.remove('on'); cur = i; spans[cur]?.classList.add('on');
+  if (!quiet && follow && !document.hidden) scrollToIdx(i, true);
+  const c = chOf[i] ?? 0; if ($('#chbtn').dataset.c != c) { $('#chbtn').dataset.c = c; $('#chbtn').textContent = B.chapters[c].title; updateMeta(); }
+}
+function scrollToIdx(i, smooth){
+  const el = spans[i]; if (!el) return;
+  const r = el.getBoundingClientRect(), topBar = $('#top').offsetHeight, dockTop = innerHeight - $('#dock').offsetHeight;
+  if (smooth && r.top > topBar + 40 && r.bottom < dockTop - 60) return;
+  scrollTo({ top: scrollY + r.top - topBar - (dockTop - topBar) * 0.28, behavior: smooth ? 'smooth' : 'auto' });
+}
+function firstVisible(){
+  const y = $('#top').offsetHeight + 8; let lo = 0, hi = spans.length - 1, r = 0;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (spans[m].getBoundingClientRect().bottom < y) lo = m + 1; else { r = m; hi = m - 1; } }
+  return r;
+}
+const userScroll = () => { if (!B || $('#reader').hidden) return; userScrolledAt = Date.now(); if (!au.paused) { follow = false; $('#back').hidden = false; } };
+addEventListener('touchmove', userScroll, { passive: true }); addEventListener('wheel', userScroll, { passive: true });
+addEventListener('scroll', () => { if (!B || $('#reader').hidden || !au.paused || Date.now() - userScrolledAt > 2500) return;
+  spans[readFrom]?.classList.remove('from'); readFrom = firstVisible();
+  if (Math.abs(readFrom - cur) > 2) { spans[readFrom].classList.add('from'); $('#play').setAttribute('aria-label', 'Play from here'); } else readFrom = -1;
+  savePos(starts[readFrom >= 0 ? readFrom : cur]); }, { passive: true });
+$('#back').onclick = () => { follow = true; $('#back').hidden = true; scrollToIdx(cur, true); };
+text.addEventListener('click', e => { const sp = e.target.closest('span[data-i]'); if (!sp) return;
+  const i = +sp.dataset.i; clearFrom(); au.currentTime = starts[i] + 0.01; follow = true; $('#back').hidden = true; mark(i, true); savePos(starts[i]); });
+const clearFrom = () => { spans[readFrom]?.classList.remove('from'); readFrom = -1; $('#play').setAttribute('aria-label', au.paused ? 'Play' : 'Pause'); };
+
+/* ======================= player ======================= */
+const PLAY = '<path d="M8 5v14l11-7z"/>', PAUSE = '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';
+async function toggle(){
+  if (!B) return;
+  if (au.paused) {
+    if (readFrom >= 0) { au.currentTime = starts[readFrom] + 0.01; mark(readFrom, true); clearFrom(); }
+    follow = true; $('#back').hidden = true;
+    try { await au.play(); } catch { $('#tC').textContent = 'Tap play again'; }
+  } else au.pause();
+}
+$('#play').onclick = toggle;
+$('#rw').onclick = () => { au.currentTime = Math.max(0, au.currentTime - 15); follow = true; $('#back').hidden = true; tick(true); };
+$('#ff').onclick = () => { const i = Math.min(S.length - 1, idxAt(au.currentTime) + 1); au.currentTime = starts[i] + 0.01; follow = true; tick(true); };
+$('#rate').onclick = () => { const r = RATES[(RATES.indexOf(au.playbackRate) + 1) % RATES.length]; au.playbackRate = r; store.set('rate', r); $('#rate').textContent = r + '×'; };
+au.onplay = au.onpause = () => { $('#pi').innerHTML = au.paused ? PLAY : PAUSE; $('#play').setAttribute('aria-label', au.paused ? 'Play' : 'Pause');
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = au.paused ? 'paused' : 'playing';
+  savePos(au.currentTime); if (au.paused) pushPositions(); else loop(); };
+au.onended = () => { savePos(au.currentTime); pushPositions(); };
+function savePos(t){ if (!B || t == null || isNaN(t)) return; store.set('pos:' + bookId, { t, at: Date.now() }); lastSave = Date.now(); schedulePush(); }
+
+let dragging = false;
+$('#seek').addEventListener('input', () => { dragging = true; const c = chOf[cur] ?? 0, t = chStart(c) + ($('#seek').value / 1000) * (chEnd(c) - chStart(c)); $('#tA').textContent = fmt(t - chStart(c)); });
+$('#seek').addEventListener('change', () => { const c = chOf[cur] ?? 0; au.currentTime = chStart(c) + ($('#seek').value / 1000) * (chEnd(c) - chStart(c)); dragging = false; follow = true; clearFrom(); tick(true); });
+
+function tick(force){
+  if (!B) return; const t = au.currentTime, i = idxAt(t);
+  if (force || !au.paused) mark(i, !!force && !follow);
+  if (force) scrollToIdx(i, true);
+  const c = chOf[i] ?? 0, a = chStart(c), b = chEnd(c), r = au.playbackRate || 1;
+  if (!dragging && !document.hidden) { $('#seek').value = Math.round(1000 * (t - a) / Math.max(1, b - a)); $('#tA').textContent = fmt(t - a); $('#tB').textContent = '-' + fmt((b - t) / r);
+    $('#tC').textContent = sleepAt ? 'Sleep ' + fmt((sleepAt - Date.now()) / 1000) : sleepEOC ? 'Sleep at chapter end' : fmt((B.duration - t) / r) + ' left in book'; }
+  if (sleepAt && Date.now() >= sleepAt) { au.pause(); sleepAt = 0; }
+  if (sleepEOC && !au.paused && b - t < 0.4) { au.pause(); sleepEOC = false; }
+  if (!au.paused && Date.now() - lastSave > 5000) savePos(t);
+  if ('mediaSession' in navigator && navigator.mediaSession.setPositionState && au.duration) try { navigator.mediaSession.setPositionState({ duration: au.duration, position: Math.min(t, au.duration), playbackRate: r }); } catch {}
+}
+let raf = 0; function loop(){ cancelAnimationFrame(raf); const f = () => { tick(); if (!au.paused && !document.hidden) raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); }
+au.ontimeupdate = () => { if (document.hidden) tick(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (B) { savePos(au.currentTime); pushPositions(); } } else if (B && !$('#reader').hidden) { tick(true); if (!au.paused) loop(); } else if (!$('#lib').hidden) refresh(); });
+addEventListener('pagehide', () => { if (B) { savePos(au.currentTime); pushPositions(); } });
+
+function updateMeta(){
+  if (!('mediaSession' in navigator) || !B) return; const c = chOf[cur] ?? 0;
+  navigator.mediaSession.metadata = new MediaMetadata({ title: B.chapters[c].title, artist: B.author || '', album: B.title,
+    artwork: coverURL ? [{ src: coverURL, sizes: '512x512', type: 'image/jpeg' }] : [] });
+}
+if ('mediaSession' in navigator) {
+  const h = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch {} };
+  h('play', () => au.play()); h('pause', () => au.pause());
+  h('seekbackward', d => { au.currentTime = Math.max(0, au.currentTime - (d.seekOffset || 15)); });
+  h('seekforward', d => { au.currentTime = au.currentTime + (d.seekOffset || 15); });
+  h('previoustrack', () => { au.currentTime = Math.max(0, au.currentTime - 15); });
+  h('nexttrack', () => { au.currentTime = au.currentTime + 15; });
+  h('seekto', d => { au.currentTime = d.seekTime; });
+}
+
+/* ======================= sheets ======================= */
+const sheet = (html, bind) => { $('#sheetIn').innerHTML = html; $('#sheet').hidden = false; bind?.($('#sheetIn')); };
+$('#sheet').onclick = e => { if (e.target.id === 'sheet') $('#sheet').hidden = true; };
+$('#chbtn').onclick = () => { const cc = chOf[cur] ?? 0;
+  sheet('<h3>' + esc(B.title) + '</h3><div class="list">' + B.chapters.map((c, i) => `<button data-c="${i}" class="${i === cc ? 'cur' : ''}"><span>${esc(c.title)}</span><small>${fmt(chEnd(i) - c.start)}</small></button>`).join('') + '</div>',
+    el => { el.querySelector('.cur')?.scrollIntoView({ block: 'center' });
+      el.onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; const c = +b.dataset.c;
+        au.currentTime = chStart(c) + 0.01; clearFrom(); follow = true; $('#sheet').hidden = true; mark(idxAt(chStart(c) + 0.01), true);
+        document.getElementById('c' + c).scrollIntoView(); scrollBy(0, -$('#top').offsetHeight - 10); savePos(chStart(c)); tick(); }; }); };
+const SIZES = [17, 19, 20, 22, 25];
+function settingsSheet(){
+  const fs = store.get('fs', 20);
+  sheet(`<h3>Text size</h3><div class="opts">${SIZES.map(s => `<button data-fs="${s}" class="${s === fs ? 'cur' : ''}" style="font-family:Literata,serif;font-size:${s - 3}px">Aa</button>`).join('')}</div>
+    <h3>Sleep timer</h3><div class="opts">${[['Off', 0], ['15 min', 15], ['30 min', 30], ['45 min', 45], ['End of chapter', -1]].map(([l, m]) =>
+      `<button data-sl="${m}" class="${(m === 0 && !sleepAt && !sleepEOC) || (m === -1 && sleepEOC) ? 'cur' : ''}">${l}</button>`).join('')}</div>`,
+    el => el.onclick = e => { const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.fs) { const anchor = cur; store.set('fs', +b.dataset.fs); document.documentElement.style.setProperty('--fs', b.dataset.fs + 'px'); scrollToIdx(anchor, false); }
+      if (b.dataset.sl != null) { const m = +b.dataset.sl; sleepEOC = m === -1; sleepAt = m > 0 ? Date.now() + m * 60000 : 0; tick(); $('#sheet').hidden = true; return; }
+      settingsSheet(); });
+}
+$('#aa').onclick = settingsSheet; $('#sleep').onclick = settingsSheet;
+document.documentElement.style.setProperty('--fs', store.get('fs', 20) + 'px');
+addEventListener('keydown', e => { if (!B || $('#reader').hidden || e.target.tagName === 'INPUT') return;
+  if (e.key === ' ') { e.preventDefault(); toggle(); } if (e.key === 'ArrowLeft') $('#rw').click(); if (e.key === 'ArrowRight') $('#ff').click(); });
+setInterval(() => { if (!$('#lib').hidden && token() && !document.hidden) readStatus().then(showStatus).catch(() => {}); }, 30000);
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+refresh();
+}
+</script>
+</body>
+</html>

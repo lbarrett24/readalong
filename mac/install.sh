@@ -1,0 +1,58 @@
+#!/bin/bash
+# ReadAlong installer for macOS. Run with:
+#   curl -fsSL https://raw.githubusercontent.com/omeedia/readalong/main/mac/install.sh | bash
+set -euo pipefail
+BASE="https://raw.githubusercontent.com/omeedia/readalong/main/mac"
+DIR="$HOME/ReadAlong"
+PLIST="$HOME/Library/LaunchAgents/com.readalong.worker.plist"
+
+echo "==> Setting up ReadAlong in $DIR"
+mkdir -p "$DIR" "$HOME/Library/LaunchAgents"
+
+if ! command -v uv >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/uv" ]; then
+  echo "==> Installing uv (Python tool runner)"
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+fi
+UV="$(command -v uv || echo "$HOME/.local/bin/uv")"
+
+echo "==> Downloading converter"
+curl -fsSL "$BASE/readalong.py" -o "$DIR/readalong.py"
+curl -fsSL "$BASE/worker.py" -o "$DIR/worker.py"
+if [ ! -f "$DIR/config.json" ]; then
+  if [ -z "${RA_ID:-}" ] || [ -z "${RA_SECRET:-}" ]; then
+    echo "Missing RA_ID / RA_SECRET. Use the full install command you were given."; exit 1
+  fi
+  umask 077
+  printf '{"client_id": "%s", "client_secret": "%s", "voice": "af_heart", "speed": 1.0}\n' "$RA_ID" "$RA_SECRET" > "$DIR/config.json"
+  umask 022
+fi
+
+echo "==> Signing in to Google Drive (a browser window will open - click Allow)"
+"$UV" run --quiet "$DIR/worker.py" --auth --warm
+
+echo "==> Installing background service (checks the Inbox every 5 minutes)"
+cat > "$PLIST" <<PL
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.readalong.worker</string>
+  <key>ProgramArguments</key><array>
+    <string>$UV</string><string>run</string><string>--quiet</string><string>$DIR/worker.py</string>
+  </array>
+  <key>StartInterval</key><integer>300</integer>
+  <key>RunAtLoad</key><true/>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>10</integer>
+  <key>StandardOutPath</key><string>$DIR/worker.log</string>
+  <key>StandardErrorPath</key><string>$DIR/worker.log</string>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string></dict>
+</dict></plist>
+PL
+launchctl bootout "gui/$(id -u)/com.readalong.worker" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$PLIST"
+
+echo
+echo "Done. Drop EPUBs into Google Drive > My Drive > ReadAlong > Inbox."
+echo "Finished books appear in ReadAlong > Library and in the ReadAlong app."
+echo "Log: $DIR/worker.log"
