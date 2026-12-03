@@ -35,8 +35,9 @@ MODEL_FILES = ["kokoro-v1.0.onnx", "voices-v1.0.bin"]
 CACHE = Path(os.environ.get("READALONG_CACHE", Path.home() / ".cache" / "readalong"))
 
 GAP_SENT, GAP_PARA, GAP_CHAPTER = 0.18, 0.45, 1.4
-SKIP_TITLES = re.compile(r"^(cover|title( page)?|copyright|contents|table of contents|also by|"
-                         r"praise for|about the (author|publisher)|next reads?|what.s next.*)$", re.I)
+SKIP_TITLES = re.compile(r"^(cover|title( page)?|copyright( page)?|contents|table of contents|also by\b.*|"
+                         r"books by\b.*|praise for\b.*|about the (author|authors|publisher)\b.*|"
+                         r"next reads?|what.s next.*|newsletter.*|sign up.*)$", re.I)
 BLOCKS = ["p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "pre", "dd", "dt"]
 
 

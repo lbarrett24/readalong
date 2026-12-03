@@ -145,7 +145,7 @@ const store = { get(k, d){ try { const v = localStorage.getItem(k); return v == 
 const say = (m, err) => { $('#msg').textContent = m || ''; $('#msg').classList.toggle('err', !!err); };
 const idOf = (title, dur) => title + '|' + Math.floor(dur);
 /* "Title -- Author -- 2015 -- Publisher -- hash -- Source.epub" -> "Title" */
-const cleanTitle = t => String(t || '').replace(/\.(epub|readalong\.zip)$/i, '').split(/\s+--\s+/)[0]
+const cleanTitle = t => String(t || '').replace(/\.(epub|readalong\.zip)$/i, '').split(/\s+--\s+/)[0].split('{')[0].replace(/_\s/g, ': ')
   .replace(/\s*[\[(](z-?library|anna.s archive|libgen|retail|epub|ebook)[\])]\s*/gi, ' ').replace(/_+$/, '').replace(/\s+/g, ' ').trim();
 const cleanAuthor = a => { a = String(a || '').replace(/_+$/, '').trim(); const m = a.match(/^([^,]+),\s*(.+)$/); return m && !/,/.test(m[2]) ? m[2] + ' ' + m[1] : a; };
 
