@@ -114,6 +114,18 @@ h2.sec{font:600 13px/1 Inter,sans-serif;color:var(--mute);margin:30px 0 10px;tex
 .field{display:block;margin:0 6px 14px}
 .field input{font:inherit;font-size:16px;width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px}
 .list button .chk{color:var(--acc);font-weight:600;text-align:right}
+.rvavg{margin:0 6px 14px;color:var(--mute);font-size:15px}
+.stars{display:flex;gap:2px;margin:0 2px 8px}
+.stars button{background:none;font-size:30px;line-height:1;min-width:44px;padding:0;color:var(--line)}
+.stars button.on{color:var(--acc)}
+.field textarea{font:inherit;font-size:16px;width:100%;min-height:110px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:10px 12px;resize:vertical}
+.switch{display:flex;align-items:center;gap:10px;margin:0 6px 14px;font-size:15px}
+.switch input{width:22px;height:22px;accent-color:var(--acc)}
+.rvnote{margin:-6px 6px 14px;color:var(--mute);font-size:13px}
+.rv{border-top:1px solid var(--line);padding:12px 6px}
+.rv b{color:var(--acc);letter-spacing:1px}
+.rv small{color:var(--mute);margin-left:6px}
+.rv p{margin:4px 0 0;font:400 16px/1.45 Literata,Georgia,serif;white-space:pre-wrap;overflow-wrap:anywhere}
 @media (prefers-reduced-motion:reduce){#text span{transition:none}}
 </style>
 </head>
@@ -136,6 +148,7 @@ h2.sec{font:600 13px/1 Inter,sans-serif;color:var(--mute);margin:30px 0 10px;tex
     <button class="ghost" id="home" aria-label="Library"><svg viewBox="0 0 24 24"><path d="M15.4 4.6 8 12l7.4 7.4-1.4 1.4L5.2 12 14 3.2z"/></svg></button>
     <button id="chbtn" aria-label="Chapters"></button>
     <button class="ghost" id="hlbtn" aria-label="Highlights"><svg viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg></button>
+    <button class="ghost" id="revbtn" aria-label="Reviews" hidden><svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></svg></button>
     <button class="ghost" id="aa" aria-label="Text size and sleep timer"><svg viewBox="0 0 24 24"><path d="M3 19 8.2 5h1.6L15 19h-2.2l-1.3-3.6H6.5L5.2 19zm4.2-5.5h3.6L9 8.3zM16 19l3-8h1.4l3 8h-1.7l-.7-2h-2.6l-.7 2zm2.9-3.4h1.6l-.8-2.4z"/></svg></button>
   </header>
   <article id="text"></article>
@@ -175,7 +188,9 @@ const cleanTitle = t => String(t || '').replace(/\.(epub|readalong\.zip)$/i, '')
 const cleanAuthor = a => { a = String(a || '').replace(/_+$/, '').trim(); const m = a.match(/^([^,]+),\s*(.+)$/); return m && !/,/.test(m[2]) ? m[2] + ' ' + m[1] : a; };
 
 /* ======================= Google auth (implicit redirect flow, works in home-screen apps) ======================= */
-const SCOPE = (CFG.driveAccess === 'app-files' ? 'https://www.googleapis.com/auth/drive.file' : 'https://www.googleapis.com/auth/drive') + ' https://www.googleapis.com/auth/drive.appdata';
+const FB = CFG.firebase && CFG.firebase.apiKey && CFG.firebase.projectId ? CFG.firebase : null;
+const SCOPE = (CFG.driveAccess === 'app-files' ? 'https://www.googleapis.com/auth/drive.file' : 'https://www.googleapis.com/auth/drive') + ' https://www.googleapis.com/auth/drive.appdata'
+  + (FB ? ' openid email profile' : ''); // reviews: Firebase needs to know who is signing in
 const API = 'https://www.googleapis.com/drive/v3', UP = 'https://www.googleapis.com/upload/drive/v3';
 const here = location.origin + location.pathname;
 (function takeToken(){
@@ -626,7 +641,7 @@ $('#epubIn').onchange = async e => { const f = e.target.files[0]; e.target.value
   catch (err) { say(err.auth ? 'Sign in again, then retry.' : err.message, true); } };
 $('#home').onclick = () => { sel = null; paintSel(); au.pause(); savePos(au.currentTime); pushPositions(); $('#reader').hidden = true; $('#lib').hidden = false; scrollTo(0, 0); refresh(); };
 let confirmSheet = () => sheet(`<h3>${esc(store.get('email') || 'Account')}</h3><div class="opts"><button id="so">Sign out</button></div>`,
-  el => el.querySelector('#so').onclick = () => { store.set('tok', null); store.set('email', null); store.set('folders', null); $('#sheet').hidden = true; remote = []; refresh(); });
+  el => el.querySelector('#so').onclick = () => { store.set('tok', null); store.set('email', null); store.set('folders', null); store.set('fb', null); $('#sheet').hidden = true; remote = []; refresh(); });
 
 /* ======================= highlighting & scrolling ======================= */
 function mark(i, quiet){
@@ -699,6 +714,112 @@ text.addEventListener('click', e => { const sp = e.target.closest('span[data-i]'
   if (sel) { const i = +sp.dataset.i; sel.a = Math.min(sel.anchor, i); sel.b = Math.max(sel.anchor, i); paintSel(); return; }
   const i = +sp.dataset.i; clearFrom(); au.currentTime = starts[i] + 0.01; follow = true; $('#back').hidden = true; mark(i, true); savePos(starts[i]); });
 const clearFrom = () => { spans[readFrom]?.classList.remove('from'); readFrom = -1; $('#play').setAttribute('aria-label', au.paused ? 'Play' : 'Pause'); };
+
+/* ======================= reviews (Firestore; only when config.js has firebase settings) =======================
+   One review per reader per book, keyed by title + author so every copy of a book shares its reviews.
+   Private reviews are visible only to their author; public ones to everyone using this app. */
+const FS = FB && `https://firestore.googleapis.com/v1/projects/${FB.projectId}/databases/(default)/documents`;
+const slug = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const bookKey = (title, author) => (slug(cleanTitle(title).split(':')[0]).slice(0, 120) || 'untitled') + '--' + (slug(cleanAuthor(author).split(/\s+/).pop()).slice(0, 60) || 'unknown');
+const authErr = m => Object.assign(new Error(m), { auth: true });
+async function fbSession(){
+  let s = store.get('fb');
+  if (s && s.exp > Date.now()) return s;
+  const keep = j => { s = { id: j.id_token || j.idToken, refresh: j.refresh_token || j.refreshToken, uid: j.user_id || j.localId, exp: Date.now() + ((+(j.expires_in || j.expiresIn) || 3600) - 120) * 1000 }; store.set('fb', s); return s; };
+  if (s && s.refresh) try {
+    const r = await fetch('https://securetoken.googleapis.com/v1/token?key=' + FB.apiKey, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: s.refresh }) });
+    if (r.ok) return keep(await r.json());
+  } catch {}
+  const t = token(); if (!t) throw authErr('Sign in with Google to write a review.');
+  const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=' + FB.apiKey, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ postBody: 'access_token=' + encodeURIComponent(t) + '&providerId=google.com', requestUri: here, returnSecureToken: true }) });
+  if (!r.ok) { const m = (await r.json().catch(() => ({}))).error?.message || r.status;
+    if (/INVALID_IDP_RESPONSE|INVALID_CREDENTIAL|MISSING_OR_INVALID/i.test(m)) throw authErr('Sign in with Google again to write a review.');
+    throw new Error('Reviews are not set up correctly (' + m + '). See SETUP.md.'); }
+  return keep(await r.json());
+}
+const fsVal = v => typeof v === 'boolean' ? { booleanValue: v } : Number.isInteger(v) ? { integerValue: String(v) } : { stringValue: String(v) };
+const fsObj = d => { const o = {}; for (const [k, v] of Object.entries(d.fields || {})) o[k] = v.stringValue ?? (v.integerValue != null ? +v.integerValue : v.booleanValue ?? v.timestampValue ?? null); return o; };
+async function fsFetch(path, opt = {}, auth){
+  const h = { ...(opt.headers || {}) };
+  if (auth) h.Authorization = 'Bearer ' + (await fbSession()).id;
+  const r = await fetch(FS + path + (path.includes('?') ? '&' : '?') + 'key=' + FB.apiKey, { ...opt, headers: h });
+  if (r.status === 401 && auth) { store.set('fb', null); throw authErr('Sign in with Google again to write a review.'); }
+  return r;
+}
+async function publicReviews(key){
+  const r = await fsFetch(':runQuery', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ structuredQuery: {
+    from: [{ collectionId: 'reviews' }], limit: 300, where: { compositeFilter: { op: 'AND', filters: [
+      { fieldFilter: { field: { fieldPath: 'bookKey' }, op: 'EQUAL', value: { stringValue: key } } },
+      { fieldFilter: { field: { fieldPath: 'public' }, op: 'EQUAL', value: { booleanValue: true } } }] } } } }) });
+  if (!r.ok) throw new Error('Could not load reviews (' + r.status + ')');
+  return (await r.json()).filter(x => x.document).map(x => fsObj(x.document)).sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+}
+async function myReview(key){
+  const s = await fbSession(), r = await fsFetch(`/reviews/${s.uid}_${key}`, {}, true);
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error('Could not load your review (' + r.status + ')');
+  return fsObj(await r.json());
+}
+async function saveReview(key, rv){
+  const s = await fbSession(), fields = {};
+  for (const [k, v] of Object.entries({ ...rv, uid: s.uid, bookKey: key })) fields[k] = fsVal(v);
+  const r = await fsFetch(':commit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{
+    update: { name: `projects/${FB.projectId}/databases/(default)/documents/reviews/${s.uid}_${key}`, fields },
+    updateTransforms: [{ fieldPath: 'updated', setToServerValue: 'REQUEST_TIME' }] }] }) }, true);
+  if (!r.ok) throw new Error('Could not save your review (' + r.status + ')');
+}
+async function deleteReview(key){
+  const s = await fbSession(), r = await fsFetch(`/reviews/${s.uid}_${key}`, { method: 'DELETE' }, true);
+  if (!r.ok) throw new Error('Could not delete your review (' + r.status + ')');
+}
+const starStr = n => '★'.repeat(n) + '☆'.repeat(5 - n);
+const day = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); };
+async function reviewsSheet(){
+  if (!FB || !B) return;
+  const key = bookKey(B.title, B.author), title = cleanTitle(B.title);
+  sheet(`<h3>Reviews of ${esc(title)}</h3><p class="rvavg">Loading…</p>`);
+  const [pub, mine] = await Promise.all([publicReviews(key).catch(e => e), token() ? myReview(key).catch(e => e) : Promise.resolve(authErr(''))]);
+  if ($('#sheet').hidden) return;
+  const list = Array.isArray(pub) ? pub : [], own = mine instanceof Error ? null : mine, uid = store.get('fb')?.uid;
+  const avg = list.length ? list.reduce((a, r) => a + (r.rating || 0), 0) / list.length : 0;
+  let rating = own?.rating || 0;
+  const form = mine instanceof Error && mine.auth
+    ? `<div class="opts"><button id="rvsign">Sign in with Google to write a review</button></div>${mine.message && token() ? `<p class="rvnote">${esc(mine.message)}</p>` : ''}`
+    : mine instanceof Error ? `<p class="rvnote">${esc(mine.message)}</p>`
+    : `<h3 style="font-size:16px">${own ? 'Your review' : 'Write a review'}</h3>
+      <div class="stars" role="radiogroup" aria-label="Rating">${[1, 2, 3, 4, 5].map(n => `<button data-star="${n}" role="radio" aria-checked="${n === rating}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}</div>
+      <label class="field"><textarea id="rvtext" maxlength="2000" placeholder="What did you think? (optional)">${esc(own?.text || '')}</textarea></label>
+      <label class="switch"><input type="checkbox" id="rvpub" ${own ? (own.public ? 'checked' : '') : ''}> Share publicly</label>
+      <p class="rvnote">Public reviews show your rating, review and name to everyone using this app. Your email is never shown.</p>
+      <label class="field" id="rvnamef"><input type="text" id="rvname" maxlength="40" placeholder="Name to show with your review" value="${esc(own?.public ? own.name : store.get('rvname', ''))}" autocomplete="nickname"></label>
+      <div class="opts"><button id="rvsave">Save</button>${own ? '<button id="rvdel">Delete</button>' : ''}</div><p class="rvnote" id="rvmsg" role="status"></p>`;
+  sheet(`<h3>Reviews of ${esc(title)}</h3>
+    <p class="rvavg">${pub instanceof Error ? esc(pub.message) : list.length ? `<b style="color:var(--acc)">${starStr(Math.round(avg))}</b> ${avg.toFixed(1)} · ${list.length} public review${list.length > 1 ? 's' : ''}` : 'No public reviews yet.'}</p>
+    ${form}
+    <div>${list.map(r => `<div class="rv"><b>${starStr(r.rating || 0)}</b><small>${esc(r.name)}${r.uid === uid ? ' (you)' : ''} · ${day(r.updated)}</small>${r.text ? `<p>${esc(r.text)}</p>` : ''}</div>`).join('')}</div>`, el => {
+    const q = s => el.querySelector(s), paintStars = () => el.querySelectorAll('[data-star]').forEach(b => { b.classList.toggle('on', +b.dataset.star <= rating); b.setAttribute('aria-checked', +b.dataset.star === rating); });
+    const showName = () => { if (q('#rvnamef')) q('#rvnamef').hidden = !q('#rvpub').checked; };
+    paintStars(); showName();
+    if (q('#rvpub')) q('#rvpub').onchange = showName;
+    el.onclick = async e => {
+      const st = e.target.closest('[data-star]'); if (st) { rating = +st.dataset.star; paintStars(); return; }
+      if (e.target.closest('#rvsign')) { sessionStorage.removeItem('authErr'); store.set('fb', null); savePos(au.currentTime); return signIn(false); }
+      const msg = m => { if (q('#rvmsg')) q('#rvmsg').textContent = m; };
+      if (e.target.closest('#rvsave')) {
+        const isPub = q('#rvpub').checked, name = q('#rvname').value.trim();
+        if (!rating) return msg('Tap the stars to give a rating.');
+        if (isPub && !name) { q('#rvname').focus(); return msg('Add a name to share your review publicly.'); }
+        if (name) store.set('rvname', name);
+        try { msg('Saving…'); await saveReview(key, { title: title.slice(0, 200), author: cleanAuthor(B.author).slice(0, 200), rating, text: q('#rvtext').value.trim().slice(0, 2000), name: isPub ? name : 'Private', public: isPub });
+          toast(isPub ? 'Review shared' : 'Review saved'); reviewsSheet(); } catch (err) { msg(err.message); }
+      }
+      if (e.target.closest('#rvdel')) { try { await deleteReview(key); toast('Review deleted'); reviewsSheet(); } catch (err) { msg(err.message); } }
+    };
+  });
+}
+$('#revbtn').hidden = !FB;
+$('#revbtn').onclick = reviewsSheet;
 
 /* ======================= player ======================= */
 const PLAY = '<path d="M8 5v14l11-7z"/>', PAUSE = '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';

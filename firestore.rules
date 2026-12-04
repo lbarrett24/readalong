@@ -1,0 +1,29 @@
+rules_version = '2';
+// ReadAlong reviews. Paste this into Firebase console › Firestore Database › Rules and click Publish (see SETUP.md).
+// One review per reader per book: the document ID is "<Firebase user ID>_<bookKey>".
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /reviews/{id} {
+      // Anyone, signed in or not, can read public reviews.
+      allow read: if resource.data.public == true;
+      // Reviewers can read their own review, public or private.
+      allow get: if request.auth != null && id.matches(request.auth.uid + '_.+');
+
+      allow create, update: if request.auth != null
+        && id == request.auth.uid + '_' + request.resource.data.bookKey
+        && request.resource.data.keys().hasOnly(['uid', 'bookKey', 'title', 'author', 'rating', 'text', 'name', 'public', 'updated'])
+        && request.resource.data.keys().hasAll(['uid', 'bookKey', 'title', 'author', 'rating', 'text', 'name', 'public', 'updated'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.bookKey is string && request.resource.data.bookKey.matches('[a-z0-9-]{1,190}')
+        && request.resource.data.title is string && request.resource.data.title.size() <= 200
+        && request.resource.data.author is string && request.resource.data.author.size() <= 200
+        && request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+        && request.resource.data.text is string && request.resource.data.text.size() <= 2000
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 40
+        && request.resource.data.public is bool
+        && request.resource.data.updated == request.time;
+
+      allow delete: if request.auth != null && id.matches(request.auth.uid + '_.+');
+    }
+  }
+}
