@@ -475,10 +475,17 @@ async function openBook(blob, opts = {}){
   S = []; starts = []; chOf = []; cur = -1; delete $('#chbtn').dataset.c;
   if (au.src) URL.revokeObjectURL(au.src);
   let html = '';
+  const norm = s => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const spansOf = (para, ci) => para.map(([t, s, e]) => { const i = S.length; S.push({ s, e }); starts.push(s); chOf.push(ci);
+    return `<span data-i="${i}">${esc(t)}</span>`; }).join(' ');
   B.chapters.forEach((c, ci) => {
-    html += `<h2 id="c${ci}">${esc(c.title)}</h2>`;
-    for (const para of c.paras) html += '<p>' + para.map(([t, s, e]) => { const i = S.length; S.push({ s, e }); starts.push(s); chOf.push(ci);
-      return `<span data-i="${i}">${esc(t)}</span>`; }).join(' ') + '</p>';
+    /* Most EPUBs repeat the chapter title as the first line(s) of text, which is read aloud.
+       Use those lines as the heading, so the title shows once and is highlighted while it's read. */
+    const want = norm(c.title); let k = 0, got = '';
+    while (want && k < Math.min(3, c.paras.length - 1)) { const n = got + norm(c.paras[k].map(x => x[0]).join(' ')); if (n === got || !want.startsWith(n)) break; got = n; k++; if (got === want) break; }
+    if (got !== want) k = 0;
+    html += `<h2 id="c${ci}">${k ? c.paras.slice(0, k).map(p => spansOf(p, ci)).join(' ') : esc(c.title)}</h2>`;
+    for (const para of c.paras.slice(k)) html += '<p>' + spansOf(para, ci) + '</p>';
   });
   text.innerHTML = html; spans = [...text.querySelectorAll('span[data-i]')];
   if (coverURL) URL.revokeObjectURL(coverURL);
