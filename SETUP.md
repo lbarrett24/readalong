@@ -59,6 +59,11 @@ git add books && git commit -m "Add a free book" && git push
 ```
 GitHub accepts files up to 100 MB, which is about 4 hours of audio. For longer books, host the file somewhere that allows cross-origin downloads and add it with `--url`. Remove a book with `python3 mac/catalog.py remove <slug>`.
 
+## Paste text
+Tap **Paste text** to turn an article, transcript or notes into read-along audio. Give it a title (and optionally a source), paste the text, and tap **Make audio**. The app packs it into a small EPUB with a generated cover and puts it in `ReadAlong/Inbox`, so your Mac converts it like any book. Each line becomes a paragraph, and a line starting with `#` starts a new section. Your draft is kept on the phone until it's sent.
+
+You can also paste just a **link** to an article. Your Mac downloads the page, pulls out the article text, title and author, and reads it. Some sites block automatic downloads or are behind a paywall. Those go to `ReadAlong/Failed` with a note, and you can copy the text in Safari and paste it instead. After updating, run the install command again so the Mac gets the new converter.
+
 ## Optional: book reviews
 Readers can rate and review books. Reviews are private unless the reader turns on **Share publicly**, and then everyone using your app sees them, with a display name the reader chooses. They're stored in a free Firebase database in your Google project. Until you finish these steps, the app shows no review button.
 

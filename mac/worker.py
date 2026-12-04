@@ -11,13 +11,15 @@
 #   "google-auth-oauthlib>=1.2",
 #   "requests>=2.31",
 #   "pillow",
+#   "trafilatura>=1.12",
+#   "curl_cffi>=0.7",
 # ]
 # ///
 """
 ReadAlong worker - runs on the Mac every few minutes (launchd).
 
 Google Drive layout (created on first run):
-    My Drive/ReadAlong/Inbox    <- drop .epub files here (from phone, Mac, anywhere)
+    My Drive/ReadAlong/Inbox    <- drop .epub files (or .url article links) here (from phone, Mac, anywhere)
     My Drive/ReadAlong/Library  <- finished .readalong.zip books appear here
     My Drive/ReadAlong/Done     <- EPUBs move here after converting
     My Drive/ReadAlong/Failed   <- EPUBs that could not be converted (+ a .log.txt)
@@ -183,6 +185,9 @@ def small_cover(cover):
 
 
 # ---------------------------------------------------------------- main loop
+BOOK_EXT = (".epub", ".url")  # .url = a link to a web article, sent by the app's Paste text sheet
+
+
 def run_once():
     lock = open(HOME / ".lock", "w")
     try:
@@ -194,7 +199,7 @@ def run_once():
     root = d.folder("ReadAlong")
     ids = {n: d.folder(n, root) for n in ("Inbox", "Library", "Done", "Failed")}
     status_id = d.find("status.json", root)
-    queue = sorted([f for f in d.ls(ids["Inbox"]) if f["name"].lower().endswith(".epub")],
+    queue = sorted([f for f in d.ls(ids["Inbox"]) if f["name"].lower().endswith(BOOK_EXT)],
                    key=lambda f: f["modifiedTime"])
 
     def status(**s):
@@ -245,7 +250,7 @@ def run_once():
             continue
         # pick up anything added while converting
         seen = {x["id"] for x in queue}
-        queue += [x for x in d.ls(ids["Inbox"]) if x["name"].lower().endswith(".epub") and x["id"] not in seen]
+        queue += [x for x in d.ls(ids["Inbox"]) if x["name"].lower().endswith(BOOK_EXT) and x["id"] not in seen]
     status(state="idle", last=name)
 
 

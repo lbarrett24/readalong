@@ -7,10 +7,13 @@
 #   "lxml>=5",
 #   "av>=12",
 #   "numpy",
+#   "trafilatura>=1.12",
+#   "curl_cffi>=0.7",
+#   "pillow",
 # ]
 # ///
 """
-ReadAlong converter - turns a DRM-free EPUB into a ".readalong.zip" book file:
+ReadAlong converter - turns a DRM-free EPUB, or a web article (a ".url" file), into a ".readalong.zip" book file:
 one audio track (AAC) + the book text with sentence timings, for the ReadAlong reader.
 
 Usage (with uv installed):
@@ -18,6 +21,7 @@ Usage (with uv installed):
     uv run readalong.py "Book.epub" --chapters 1-2     # just a sample
     uv run readalong.py "Book.epub" --voice am_michael --speed 1.05
     uv run readalong.py --list-voices
+    uv run readalong.py "Article.url"                  # a web article: a text file with a URL= line
 
 Progress is cached per chapter, so if it gets interrupted, run the same command again
 and it picks up where it left off.
@@ -141,6 +145,135 @@ def load_epub(path):
     return title, author, cover, chapters
 
 
+# ---------------------------------------------------------------- web article -> text
+def read_url_file(path):
+    """A .url file: "URL=https://..." (Windows/Mac internet shortcut format), optionally "Title=...". """
+    text = Path(path).read_text(encoding="utf-8", errors="ignore")
+    url = title = None
+    for line in text.splitlines():
+        k, _, v = line.partition("=")
+        if k.strip().lower() == "url" and v.strip():
+            url = v.strip()
+        elif k.strip().lower() == "title" and v.strip():
+            title = v.strip()
+    if not url:
+        m = re.search(r"https?://\S+", text)
+        url = m and m.group(0)
+    if not url:
+        raise ValueError("No link found in " + Path(path).name)
+    return url, title
+
+
+def clean_md(s):
+    s = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", s)                  # images
+    s = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", s)               # links -> their text
+    s = re.sub(r"(\*\*|__|\*|_|`)(?=\S)(.+?)(?<=\S)\1", r"\2", s)  # emphasis
+    s = re.sub(r"^(?:[-*+]|>)\s+", "", s)                          # bullets, quotes
+    return s.strip()
+
+
+def text_chapters(text, title):
+    """Markdown-ish text -> chapters: lines starting with # begin a new section, other lines are paragraphs."""
+    chs, cur = [], None
+    for raw in text.splitlines():
+        line = re.sub(r"\s+", " ", raw).strip()
+        if not line:
+            continue
+        h = re.match(r"^#{1,6}\s+(.+)", line)
+        if h:
+            cur = {"title": clean_md(h.group(1)), "paras": []}
+            chs.append(cur)
+            continue
+        line = clean_md(line)
+        if not line:
+            continue
+        if cur is None:
+            cur = {"title": title, "paras": []}
+            chs.append(cur)
+        cur["paras"].append(line)
+    chs = [c for c in chs if c["paras"]]
+    # drop trailing scraps such as "...of independent media." from a donation box
+    while chs and chs[-1]["paras"] and len(chs[-1]["paras"][-1]) < 60 and chs[-1]["paras"][-1][:1].islower():
+        chs[-1]["paras"].pop()
+    return [c for c in chs if c["paras"]]
+
+
+def fetch(url, timeout=45):
+    from curl_cffi import requests as creq
+    r = creq.get(url, impersonate="chrome", timeout=timeout, allow_redirects=True)
+    return r
+
+
+def article_from_html(html, url, title=None, get=None):
+    """Extract the main text of a web page. Returns (title, author, cover_jpeg, chapters)."""
+    import trafilatura
+    from urllib.parse import urlparse
+    opts = dict(url=url, include_comments=False, include_tables=False, include_formatting=True)
+    meta = trafilatura.bare_extraction(html, with_metadata=True, **opts) or {}
+    meta = meta if isinstance(meta, dict) else meta.as_dict()
+    md = trafilatura.extract(html, output_format="markdown", include_images=False, include_links=False, **opts) or ""
+    title = title or meta.get("title") or urlparse(url).netloc
+    author = meta.get("author") or meta.get("sitename") or urlparse(url).netloc.removeprefix("www.")
+    chs = text_chapters(md, title)
+    if sum(len(p) for c in chs for p in c["paras"]) < 400:
+        raise ValueError("Couldn't find the article text on that page (it may be behind a paywall or need a login). "
+                         "Copy the text in Safari and use Paste text instead.")
+    cover = None
+    if meta.get("image") and get:
+        try:
+            from PIL import Image
+            r = get(meta["image"])
+            if r.status_code == 200:
+                im = Image.open(io.BytesIO(r.content)).convert("RGB")
+                im.thumbnail((900, 1200))
+                b = io.BytesIO(); im.save(b, "JPEG", quality=85); cover = b.getvalue()
+        except Exception:
+            cover = None
+    return title, author, cover or text_cover(title, author), chs
+
+
+def text_cover(title, source=""):
+    """A plain cover with the title, so the reader app doesn't go looking for a book cover online."""
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+        hue = 0
+        for ch in title:
+            hue = (hue * 31 + ord(ch)) % 360
+        import colorsys
+        rgb = tuple(int(x * 255) for x in colorsys.hls_to_rgb(hue / 360, 0.30, 0.32))
+        im = Image.new("RGB", (600, 900), rgb); d = ImageDraw.Draw(im)
+        font = ImageFont.load_default(size=64); small = ImageFont.load_default(size=32)
+        lines, line = [], ""
+        for w in title.split():
+            t = (line + " " + w).strip()
+            if d.textlength(t, font=font) > 480 and line:
+                lines.append(line); line = w
+            else:
+                line = t
+        lines.append(line)
+        for i, l in enumerate(lines[:8]):
+            d.text((60, 100 + i * 84), l, fill=(251, 251, 248), font=font)
+        if source:
+            d.text((60, 790), source[:40], fill=(220, 220, 214), font=small)
+        b = io.BytesIO(); im.save(b, "JPEG", quality=88); return b.getvalue()
+    except Exception:
+        return None
+
+
+def load_url(path):
+    url, title = read_url_file(path)
+    from urllib.parse import urlparse
+    r = fetch(url)
+    blocked = r.status_code in (401, 403, 429, 503) or re.search(
+        r"<title>\s*(Just a moment|Attention Required|Access denied|Please verify)", r.text[:5000], re.I)
+    if blocked:
+        raise ValueError(f"{urlparse(url).netloc} blocked the download (HTTP {r.status_code}). "
+                         "Open the article in Safari, copy the text and use Paste text instead.")
+    if r.status_code != 200:
+        raise ValueError(f"Couldn't download {url} (HTTP {r.status_code})")
+    return article_from_html(r.text, str(r.url), title, get=fetch)
+
+
 _ABBR = r"(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|e\.g|i\.e|Mt|No|Vol|Fig|Inc|Ltd|Co)"
 
 def split_sentences(text):
@@ -238,7 +371,7 @@ def convert(src, out=None, voice="af_heart", speed=1.0, chapters=None, progress=
     """Convert an EPUB to a .readalong.zip. progress(fraction, message) is called after each chapter.
     Returns (out_path, book_dict, cover_bytes)."""
     src = Path(src).expanduser()
-    title, author, cover, chs = load_epub(src)
+    title, author, cover, chs = load_url(src) if src.suffix.lower() == ".url" else load_epub(src)
     sel = parse_range(chapters, len(chs))
     chs = [chs[i] for i in sel]
     if not chs:
