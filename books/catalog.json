@@ -7,6 +7,14 @@
       "size": 63268286,
       "file": "jekyll-and-hyde.readalong.zip",
       "cover": "jekyll-and-hyde.jpg"
+    },
+    {
+      "title": "A Christmas Carol",
+      "author": "Charles Dickens",
+      "duration": 9326.933,
+      "size": 71148117,
+      "file": "a-christmas-carol.readalong.zip",
+      "cover": "a-christmas-carol.jpg"
     }
   ]
 }
