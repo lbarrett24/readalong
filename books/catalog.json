@@ -1,0 +1,12 @@
+{
+  "books": [
+    {
+      "title": "The Strange Case of Dr. Jekyll and Mr. Hyde",
+      "author": "Robert Louis Stevenson",
+      "duration": 8266.085,
+      "size": 63268286,
+      "file": "jekyll-and-hyde.readalong.zip",
+      "cover": "jekyll-and-hyde.jpg"
+    }
+  ]
+}
