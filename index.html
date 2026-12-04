@@ -117,7 +117,7 @@ h2.sec{font:600 13px/1 Inter,sans-serif;color:var(--mute);margin:30px 0 10px;tex
   <div class="signin" id="signin" hidden><button class="open" id="signinBtn" style="width:100%">Sign in with Google to see your library</button></div>
   <h2 class="sec">Library</h2>
   <ul id="shelf"></ul>
-  <p class="foot">New EPUBs go to Google Drive › ReadAlong › Inbox. Your Mac converts them, and they show up here when they're ready. Books you've opened are kept on this device, so they play offline.</p>
+  <p class="foot">Books marked <b>Free</b> come with the app and download without signing in. New EPUBs go to Google Drive › ReadAlong › Inbox. Your Mac converts them, and they show up here when they're ready. Books you've opened are kept on this device, so they play offline.</p>
 </section>
 
 <section id="reader" hidden>
@@ -212,6 +212,17 @@ async function libraryList(){
     fields: 'files(id,name,size,modifiedTime,appProperties,thumbnailLink)', orderBy: 'modifiedTime desc', pageSize: 200 }));
   return r.files.map(x => { const p = x.appProperties || {}, rawTitle = p.title || x.name.replace(/\.readalong\.zip$/, ''), duration = +(p.duration || 0);
     return { driveId: x.id, title: cleanTitle(rawTitle), author: cleanAuthor(p.author), rawTitle, duration, size: +x.size, thumb: x.thumbnailLink || '', id: idOf(rawTitle, duration) }; });
+}
+/* Free books that ship with the app: books/catalog.json lists book files anyone can download, no sign-in needed.
+   "file" and "cover" are relative to books/ (or full URLs on a host that allows cross-origin downloads). */
+async function catalogList(){
+  try {
+    const base = new URL('books/', location.href), r = await fetch(new URL('catalog.json', base), { cache: 'no-cache' });
+    if (!r.ok) return [];
+    return ((await r.json()).books || []).filter(b => b && b.file && b.title).map(b => ({
+      title: cleanTitle(b.title), author: cleanAuthor(b.author), rawTitle: b.title, duration: +(b.duration || 0), size: +(b.size || 0),
+      url: new URL(b.file, base).href, coverUrl: b.cover ? new URL(b.cover, base).href : '', free: true, id: idOf(b.title, +(b.duration || 0)) }));
+  } catch { return []; }
 }
 async function readStatus(){
   const f = await folders();
@@ -319,7 +330,9 @@ async function saveBlob(id, blob, meta){
   await tx('books', 'readwrite', s => s.put({ ...meta, id, chunks: n, size: blob.size, added: Date.now() }));
 }
 async function downloadBook(item, onProg){
-  const r = await g(API + '/files/' + item.driveId + '?alt=media');
+  let r;
+  if (item.driveId) r = await g(API + '/files/' + item.driveId + '?alt=media');
+  else { r = await fetch(item.url).catch(() => ({ ok: false, status: 'offline' })); if (!r.ok) throw new Error('Download failed (' + r.status + '). Check your connection and try again.'); }
   const total = +(r.headers.get('Content-Length') || item.size), rd = r.body.getReader();
   let buf = new Uint8Array(CHUNK), fill = 0, k = 0, got = 0;
   for (;;) {
@@ -332,7 +345,7 @@ async function downloadBook(item, onProg){
   if (fill) await putChunk(item.id, k++, buf.slice(0, fill).buffer);
   let cover = null;
   try { const z = await readZip(await getFile({ id: item.id, chunks: k, size: got })); cover = z['cover.jpg'] ? await z['cover.jpg'].arrayBuffer() : null; } catch {}
-  await tx('books', 'readwrite', s => s.put({ id: item.id, title: item.title, author: item.author, duration: item.duration, driveId: item.driveId, cover, chunks: k, size: got, added: Date.now() }));
+  await tx('books', 'readwrite', s => s.put({ id: item.id, title: item.title, author: item.author, duration: item.duration, driveId: item.driveId, url: item.url, cover, chunks: k, size: got, added: Date.now() }));
 }
 try { navigator.storage?.persist?.(); } catch {}
 
@@ -438,10 +451,11 @@ async function openBook(blob, opts = {}){
 }
 
 /* ======================= library screen ======================= */
-let remote = [], busy = {};
+let remote = [], catalog = [], busy = {};
 function noteSignedOut(){ $('#signin').hidden = !CFG.clientId; $('#acct').hidden = true; }
 async function refresh(){
-  const locals = await localAll();
+  const [locals, cat] = await Promise.all([localAll(), catalogList()]);
+  catalog = cat;
   const tok = token();
   if (!tok && CFG.clientId) {
     const err = sessionStorage.getItem('authErr'), tried = +sessionStorage.getItem('silentAt') || 0;
@@ -470,20 +484,21 @@ function showStatus(s){
 }
 function render(locals){
   const byId = new Map();
-  for (const r of remote) byId.set(r.id, { ...r });
+  for (const c of catalog) byId.set(c.id, { ...c });
+  for (const r of remote) byId.set(r.id, { ...(byId.get(r.id) || {}), ...r });
   for (const l of locals) byId.set(l.id, { ...(byId.get(l.id) || {}), ...l, local: true });
   const items = [...byId.values()].sort((a, b) => (store.get('pos:' + b.id, {}).at || b.added || 0) - (store.get('pos:' + a.id, {}).at || a.added || 0));
   const sh = $('#shelf'); sh.querySelectorAll('img[data-blob]').forEach(im => URL.revokeObjectURL(im.src));
   if (!items.length) { sh.innerHTML = `<li class="empty" style="display:block;cursor:default">${token() ? 'No books yet. Tap <b>Add an EPUB</b>. It goes to your Mac for converting and shows up here when it\'s ready.' : 'Sign in to see your library.'}</li>`; return; }
   sh.innerHTML = items.map(b => { const p = store.get('pos:' + b.id, { t: 0 }), pct = b.duration ? Math.min(100, 100 * (p.t || 0) / b.duration) : 0;
-    const state = busy[b.id] != null ? `Downloading ${Math.round(busy[b.id] * 100)}%` : b.local ? 'On this device' : `${Math.round((b.size || 0) / 1e6)} MB · tap to download`;
-    return `<li data-id="${esc(b.id)}" tabindex="0">${b.cover ? `<img alt="" data-blob="${esc(b.id)}">` : `<div class="nocov" data-cov="${esc(b.id)}">${esc((b.title || '?')[0])}</div>`}
+    const state = busy[b.id] != null ? `Downloading ${Math.round(busy[b.id] * 100)}%` : b.local ? 'On this device' : `${b.free && !b.driveId ? 'Free · ' : ''}${Math.round((b.size || 0) / 1e6)} MB · tap to download`;
+    return `<li data-id="${esc(b.id)}" tabindex="0">${b.cover ? `<img alt="" data-blob="${esc(b.id)}">` : b.coverUrl ? `<img alt="" src="${esc(b.coverUrl)}">` : `<div class="nocov" data-cov="${esc(b.id)}">${esc((b.title || '?')[0])}</div>`}
       <div><b>${esc(b.title)}</b><small>${esc(b.author)}</small><small>${pct > 0.5 ? Math.round(pct) + '% · ' + fmt(b.duration - (p.t || 0)) + ' left' : b.duration ? fmt(b.duration) + ' of audio' : ''}</small>
       <div class="bar"><i style="width:${busy[b.id] != null ? busy[b.id] * 100 : pct}%"></i></div><small class="tag">${state}</small></div>
       ${b.local ? `<button class="ghost" data-del="${esc(b.id)}" aria-label="Remove download from this device">✕</button>` : '<span></span>'}</li>`; }).join('');
   for (const b of items) { const im = sh.querySelector(`img[data-blob="${CSS.escape(b.id)}"]`); if (im && b.cover) im.src = URL.createObjectURL(new Blob([b.cover], { type: 'image/jpeg' })); }
   window.__items = items;
-  for (const b of items) if (!b.cover && ((b.driveId && token()) || b.title)) (b.driveId && token() ? remoteCover(b) : openLibraryCover(b)).then(buf => {
+  for (const b of items) if (!b.cover && !b.coverUrl && ((b.driveId && token()) || b.title)) (b.driveId && token() ? remoteCover(b) : openLibraryCover(b)).then(buf => {
     const ph = sh.querySelector(`[data-cov="${CSS.escape(b.id)}"]`); if (!buf || !ph) return;
     const im = document.createElement('img'); im.alt = '';
     if (typeof buf === 'string') { im.src = buf; im.referrerPolicy = 'no-referrer'; im.onerror = () => im.replaceWith(ph); }
