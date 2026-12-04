@@ -50,6 +50,15 @@ curl -fsSL https://raw.githubusercontent.com/<your-username>/readalong/main/mac/
 2. Tap **Add an EPUB**. Conversion takes a few hours per book on a MacBook Air, and the progress card shows the status.
 3. Tap a finished book to download it. It then plays offline. Press and hold a sentence to highlight it.
 
+## Free books
+The app lists the books in `books/catalog.json` as **Free**. Anyone can download them with one tap, without signing in. To add one, convert a public-domain EPUB on the Mac, then from your fork:
+```
+uv run ~/ReadAlong/readalong.py "Book.epub" --out Book.readalong.zip
+python3 mac/catalog.py add Book.readalong.zip        # add --cover cover.jpg if the EPUB's cover is missing or not a JPEG
+git add books && git commit -m "Add a free book" && git push
+```
+GitHub accepts files up to 100 MB, which is about 4 hours of audio. For longer books, host the file somewhere that allows cross-origin downloads and add it with `--url`. Remove a book with `python3 mac/catalog.py remove <slug>`.
+
 ## Troubleshooting
 - **Converter log:** `~/ReadAlong/worker.log` on the Mac.
 - **"Access blocked" when signing in:** the Google audience or redirect URIs don't match your app address exactly, including the trailing `/`.
