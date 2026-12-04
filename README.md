@@ -6,7 +6,7 @@ Listen to and read your own DRM-free EPUBs, and switch between the two at any po
 - **Mac converter** (`mac/`): a background service on an Apple Silicon Mac. It turns EPUBs dropped into Google Drive › ReadAlong › Inbox into read-along books, using the open-source [Kokoro](https://github.com/thewh1teagle/kokoro-onnx) text-to-speech voice.
 
 - **Reviews** (optional): readers rate and review books, and can share reviews publicly with everyone using the app. Stored in your own Firebase project; see SETUP.md.
-- **Paste text**: paste an article, transcript or notes, give it a title, and your Mac turns it into read-along audio like a book.
+- **Paste text or a link**: paste an article link, transcript or notes, give it a title, and your Mac turns it into read-along audio like a book.
 - **Free books** (`books/`): public-domain books that come with the app. Anyone who opens it can download them without signing in. `books/catalog.json` lists them, and `python3 mac/catalog.py add Book.readalong.zip` adds one.
 
 No personal books, Drive data, reading positions or credentials live in this repository.

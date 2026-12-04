@@ -185,7 +185,7 @@ const store = { get(k, d){ try { const v = localStorage.getItem(k); return v == 
 const say = (m, err) => { $('#msg').textContent = m || ''; $('#msg').classList.toggle('err', !!err); };
 const idOf = (title, dur) => title + '|' + Math.floor(dur);
 /* "Title -- Author -- 2015 -- Publisher -- hash -- Source.epub" -> "Title" */
-const cleanTitle = t => String(t || '').replace(/\.(epub|readalong\.zip)$/i, '').split(/\s+--\s+/)[0].split('{')[0].replace(/_\s/g, ': ')
+const cleanTitle = t => String(t || '').replace(/\.(epub|url|readalong\.zip)$/i, '').split(/\s+--\s+/)[0].split('{')[0].replace(/_\s/g, ': ')
   .replace(/\s*[\[(](z-?library|anna.s archive|libgen|retail|epub|ebook)[\])]\s*/gi, ' ').replace(/_+$/, '').replace(/\s+/g, ' ').trim();
 const cleanAuthor = a => { a = String(a || '').replace(/_+$/, '').trim(); const m = a.match(/^([^,]+),\s*(.+)$/); return m && !/,/.test(m[2]) ? m[2] + ' ' + m[1] : a; };
 
@@ -259,7 +259,7 @@ async function readStatus(){
   return (await g(API + '/files/' + r.files[0].id + '?alt=media')).json();
 }
 async function uploadEpub(file){
-  const f = await folders(), meta = { name: file.name, parents: [f.inbox], mimeType: 'application/epub+zip' };
+  const type = file.type || 'application/epub+zip', f = await folders(), meta = { name: file.name, parents: [f.inbox], mimeType: type };
   if (file.size < 4.5e6) {
     const fd = new FormData();
     fd.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }));
@@ -268,11 +268,11 @@ async function uploadEpub(file){
     return;
   }
   const init = await g(UP + '/files?uploadType=resumable', { method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Upload-Content-Type': 'application/epub+zip', 'X-Upload-Content-Length': String(file.size) },
+    headers: { 'Content-Type': 'application/json', 'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(file.size) },
     body: JSON.stringify(meta) });
   const url = init.headers.get('Location');
   if (!url) throw new Error('Drive did not accept the upload. Put the EPUB in Drive › ReadAlong › Inbox instead.');
-  const r = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/epub+zip' }, body: file });
+  const r = await fetch(url, { method: 'PUT', headers: { 'Content-Type': type }, body: file });
   if (!r.ok) throw new Error('Upload failed (' + r.status + ')');
 }
 
@@ -706,24 +706,40 @@ ${chs.map((c, i) => `<item id="c${i}" href="c${i}.xhtml" media-type="application
     ...chs.map((c, i) => ({ name: `OEBPS/c${i}.xhtml`, data: enc(xhtml(c.title, c.paras.map(p => `<p>${esc(p)}</p>`).join('\n'))) }))];
   return new File([zipStored(files)], title.replace(/[\\/:*?"<>|#%{}]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) + '.epub', { type: 'application/epub+zip' });
 }
+/* A pasted link is sent as a .url file; the Mac downloads the article and pulls out its text (browsers can't fetch other sites). */
+const onlyUrl = t => { const m = t.trim().match(/^https?:\/\/\S+$/i); try { return m ? new URL(m[0]).href : null; } catch { return null; } };
+function linkFile(url, title){
+  const u = new URL(url), name = (title || (u.hostname.replace(/^www\./, '') + ' ' + (u.pathname.split('/').filter(Boolean).pop() || ''))).replace(/[\\/:*?"<>|#%{}]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+  return new File([`[InternetShortcut]\nURL=${url}\n${title ? 'Title=' + title.replace(/[\r\n]+/g, ' ') + '\n' : ''}`], name + '.url', { type: 'text/plain' });
+}
 function pasteSheet(){
   const draft = store.get('pasteDraft', {});
   sheet(`<h3>Paste text to listen to</h3>
     <label class="field"><input type="text" id="ptitle" maxlength="120" placeholder="Title, e.g. &quot;Interview transcript&quot;" value="${esc(draft.title || '')}"></label>
     <label class="field"><input type="text" id="psrc" maxlength="80" placeholder="Source or author (optional)" value="${esc(draft.source || '')}"></label>
-    <label class="field"><textarea class="big" id="ptext" placeholder="Paste an article, transcript or notes here. Start a line with # to begin a new section.">${esc(draft.text || '')}</textarea></label>
+    <label class="field"><textarea class="big" id="ptext" placeholder="Paste a link to an article, or the text itself: an article, transcript or notes. Start a line with # to begin a new section.">${esc(draft.text || '')}</textarea></label>
     <p class="pcount" id="pcount"></p>
     <div class="opts"><button id="pgo" class="cur">Make audio</button>${navigator.clipboard?.readText ? '<button id="pclip">Paste from clipboard</button>' : ''}<button id="pclear">Clear</button></div>
     <p class="rvnote" id="pmsg" role="status">It goes to your Mac with your EPUBs and shows up in your library when it's ready, usually within minutes for an article.</p>`, el => {
     const q = s => el.querySelector(s), save = () => store.set('pasteDraft', { title: q('#ptitle').value, source: q('#psrc').value, text: q('#ptext').value });
-    const count = () => { const w = (q('#ptext').value.match(/\S+/g) || []).length; q('#pcount').textContent = w ? `${w.toLocaleString()} words · about ${Math.max(1, Math.round(w / 160))} min of audio` : ''; };
+    const count = () => { const v = q('#ptext').value, link = onlyUrl(v), w = (v.match(/\S+/g) || []).length;
+      q('#ptitle').placeholder = link ? 'Title (optional, taken from the article)' : 'Title, e.g. "Interview transcript"'; q('#psrc').closest('label').hidden = !!link;
+      q('#pcount').textContent = link ? 'Link: your Mac will download the article and read it.' : w ? `${w.toLocaleString()} words · about ${Math.max(1, Math.round(w / 160))} min of audio` : ''; };
     count(); el.oninput = () => { save(); count(); };
     el.onclick = async e => {
       const msg = (m, err) => { q('#pmsg').textContent = m; q('#pmsg').style.color = err ? 'var(--warn)' : ''; };
       if (e.target.closest('#pclear')) { store.set('pasteDraft', {}); pasteSheet(); return; }
       if (e.target.closest('#pclip')) { try { const t = await navigator.clipboard.readText(); if (t) { q('#ptext').value = (q('#ptext').value ? q('#ptext').value + '\n' : '') + t; save(); count(); } } catch { msg('Tap in the text box and paste instead.', true); } return; }
       if (!e.target.closest('#pgo')) return;
-      const title = q('#ptitle').value.trim(), source = q('#psrc').value.trim(), text = q('#ptext').value;
+      const title = q('#ptitle').value.trim(), source = q('#psrc').value.trim(), text = q('#ptext').value, link = onlyUrl(text);
+      if (link) {
+        if (!token()) return msg('Sign in first, so the link can go to your Drive and your Mac.', true);
+        q('#pgo').disabled = true; msg('Sending to your Mac…');
+        try { await uploadEpub(linkFile(link, title)); store.set('pasteDraft', {}); $('#sheet').hidden = true;
+          say((title || 'The article') + ' is in the queue. Your Mac will download and read it within 5 minutes.'); setTimeout(refresh, 1500); }
+        catch (err) { q('#pgo').disabled = false; msg(err.auth ? 'Sign in again, then retry.' : err.message, true); }
+        return;
+      }
       if (!title) { q('#ptitle').focus(); return msg('Give it a title so you can find it in your library.', true); }
       if ((text.match(/\S+/g) || []).length < 20) { q('#ptext').focus(); return msg('Paste at least a few sentences.', true); }
       if (!token()) return msg('Sign in first, so the text can go to your Drive and your Mac.', true);
