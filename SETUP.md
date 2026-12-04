@@ -59,6 +59,23 @@ git add books && git commit -m "Add a free book" && git push
 ```
 GitHub accepts files up to 100 MB, which is about 4 hours of audio. For longer books, host the file somewhere that allows cross-origin downloads and add it with `--url`. Remove a book with `python3 mac/catalog.py remove <slug>`.
 
+## Optional: book reviews
+Readers can rate and review books. Reviews are private unless the reader turns on **Share publicly**, and then everyone using your app sees them, with a display name the reader chooses. They're stored in a free Firebase database in your Google project. Until you finish these steps, the app shows no review button.
+
+1. Go to [console.firebase.google.com](https://console.firebase.google.com) › **Create a project**, and choose your existing Google Cloud project **ReadAlong** instead of making a new one. You can turn Google Analytics off.
+2. **Build › Authentication › Get started › Sign-in method › Google** → **Enable**, choose a support email, then open *Allowlist client IDs from external projects* and add your **Web application client ID** from step 2 above → **Save**.
+3. **Authentication › Settings › Authorized domains** → **Add domain** → `<your-username>.github.io`.
+4. **Build › Firestore Database › Create database** → pick a location near you → **Start in production mode** → **Create**. Open the **Rules** tab, replace everything with the contents of [`firestore.rules`](firestore.rules), and click **Publish**.
+5. **Project settings** (gear icon) › **General** › *Your apps* → the web icon `</>` → nickname "ReadAlong" → **Register app**. From the code it shows, copy `apiKey` and `projectId` into `config.js`:
+   ```js
+   firebase: { apiKey: 'AIza...', projectId: 'your-project-id' }
+   ```
+   These two values identify your project and aren't secret. The rules in step 4 control who can read and write.
+6. On the phone, sign out and in again from the account button. Google asks once more, now for your name and email, so reviews know who wrote them.
+
+**Removing a review:** Firestore Database › Data › `reviews` › select it › delete. Readers can edit or delete only their own reviews.
+**Privacy:** as the project owner, you can see reviewers' Google emails under Authentication › Users. Other readers see only the display name.
+
 ## Troubleshooting
 - **Converter log:** `~/ReadAlong/worker.log` on the Mac.
 - **"Access blocked" when signing in:** the Google audience or redirect URIs don't match your app address exactly, including the trailing `/`.

@@ -5,6 +5,7 @@ Listen to and read your own DRM-free EPUBs, and switch between the two at any po
 - **Reader app** (repo root, served by GitHub Pages): a web app you add to your iPhone Home Screen. It signs in with Google and reads books from your Google Drive.
 - **Mac converter** (`mac/`): a background service on an Apple Silicon Mac. It turns EPUBs dropped into Google Drive › ReadAlong › Inbox into read-along books, using the open-source [Kokoro](https://github.com/thewh1teagle/kokoro-onnx) text-to-speech voice.
 
+- **Reviews** (optional): readers rate and review books, and can share reviews publicly with everyone using the app. Stored in your own Firebase project; see SETUP.md.
 - **Free books** (`books/`): public-domain books that come with the app. Anyone who opens it can download them without signing in. `books/catalog.json` lists them, and `python3 mac/catalog.py add Book.readalong.zip` adds one.
 
 No personal books, Drive data, reading positions or credentials live in this repository.
