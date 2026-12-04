@@ -126,6 +126,8 @@ h2.sec{font:600 13px/1 Inter,sans-serif;color:var(--mute);margin:30px 0 10px;tex
 .rv b{color:var(--acc);letter-spacing:1px}
 .rv small{color:var(--mute);margin-left:6px}
 .rv p{margin:4px 0 0;font:400 16px/1.45 Literata,Georgia,serif;white-space:pre-wrap;overflow-wrap:anywhere}
+.field textarea.big{min-height:38vh}
+.pcount{margin:-8px 6px 12px;color:var(--mute);font-size:13px}
 @media (prefers-reduced-motion:reduce){#text span{transition:none}}
 </style>
 </head>
@@ -133,14 +135,14 @@ h2.sec{font:600 13px/1 Inter,sans-serif;color:var(--mute);margin:30px 0 10px;tex
 <section id="lib">
   <div class="head"><h1>ReadAlong</h1><button id="acct" hidden></button></div>
   <p class="sub">Read or listen to your own books, and switch between the two whenever you like.</p>
-  <label class="open" id="addEpub"><input type="file" id="epubIn" accept=".epub,application/epub+zip">Add an EPUB</label>
+  <div class="actions"><label class="open" id="addEpub"><input type="file" id="epubIn" accept=".epub,application/epub+zip">Add an EPUB</label><button class="open alt" id="pasteBtn">Paste text</button></div>
   <div id="msg" role="status"></div>
   <div id="status" hidden></div>
   <div class="signin" id="signin" hidden><button class="open" id="signinBtn" style="width:100%">Sign in with Google to see your library</button></div>
   <h2 class="sec">Library</h2>
   <div class="chips" id="lists" role="toolbar" aria-label="Book lists"></div>
   <ul id="shelf"></ul>
-  <p class="foot">Books marked <b>Free</b> come with the app and download without signing in. New EPUBs go to Google Drive › ReadAlong › Inbox. Your Mac converts them, and they show up here when they're ready. Books you've opened are kept on this device, so they play offline.</p>
+  <p class="foot">Books marked <b>Free</b> come with the app and download without signing in. <b>Paste text</b> turns an article or transcript into audio the same way. New EPUBs go to Google Drive › ReadAlong › Inbox. Your Mac converts them, and they show up here when they're ready. Books you've opened are kept on this device, so they play offline.</p>
 </section>
 
 <section id="reader" hidden>
@@ -639,6 +641,93 @@ $('#epubIn').onchange = async e => { const f = e.target.files[0]; e.target.value
   if (!token()) { say('Sign in first, so the EPUB can go to your Drive.', true); return; }
   try { const nm = cleanTitle(f.name); say('Uploading ' + nm + '…'); await uploadEpub(f); say(nm + ' is in the queue. Your Mac will pick it up within 5 minutes.'); setTimeout(refresh, 1500); }
   catch (err) { say(err.auth ? 'Sign in again, then retry.' : err.message, true); } };
+/* ======================= pasted text (articles, transcripts...) -> a small EPUB in the Inbox, read aloud like a book ======================= */
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u8 => { let c = ~0; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return ~c >>> 0; };
+function zipStored(files){ /* [{ name, data: Uint8Array }] -> uncompressed zip Blob ("mimetype" must come first for EPUB) */
+  const enc = new TextEncoder(), parts = [], cd = [], DATE = (46 << 9) | (1 << 5) | 1; let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), d = f.data, crc = crc32(d), lh = new DataView(new ArrayBuffer(30)), ch = new DataView(new ArrayBuffer(46));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(12, DATE, true);
+    lh.setUint32(14, crc, true); lh.setUint32(18, d.length, true); lh.setUint32(22, d.length, true); lh.setUint16(26, name.length, true);
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(14, DATE, true);
+    ch.setUint32(16, crc, true); ch.setUint32(20, d.length, true); ch.setUint32(24, d.length, true); ch.setUint16(28, name.length, true); ch.setUint32(42, off, true);
+    parts.push(lh.buffer, name, d); cd.push(ch.buffer, name); off += 30 + name.length + d.length;
+  }
+  const cdSize = cd.reduce((a, x) => a + x.byteLength, 0), end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, cdSize, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...cd, end.buffer], { type: 'application/epub+zip' });
+}
+/* Lines starting with "#" become chapter titles; every other non-empty line is a paragraph. */
+function textChapters(title, text){
+  const chs = []; let cur = null;
+  for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
+    const line = raw.replace(/\s+/g, ' ').trim(); if (!line) continue;
+    const h = line.match(/^#{1,3}\s+(.+)/);
+    if (h) { cur = { title: h[1], paras: [] }; chs.push(cur); continue; }
+    if (!cur) { cur = { title, paras: [] }; chs.push(cur); }
+    cur.paras.push(line);
+  }
+  return chs.filter(c => c.paras.length);
+}
+async function textCover(title, source){
+  const W = 600, H = 900, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  let hue = 0; for (const ch of title) hue = (hue * 31 + ch.codePointAt(0)) % 360;
+  x.fillStyle = `hsl(${hue} 32% 30%)`; x.fillRect(0, 0, W, H);
+  x.fillStyle = 'rgba(255,255,255,.12)'; x.fillRect(48, 48, W - 96, 6);
+  try { await document.fonts.load('600 76px Literata'); } catch {}
+  x.fillStyle = '#fbfbf8'; x.font = '600 76px Literata, Georgia, serif'; x.textBaseline = 'top';
+  const lines = []; let line = '';
+  for (const w of title.split(/\s+/)) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > W - 120 && line) { lines.push(line); line = w; } else line = t; }
+  if (line) lines.push(line);
+  lines.slice(0, 7).forEach((l, i) => x.fillText(i === 6 && lines.length > 7 ? l + '…' : l, 60, 100 + i * 92));
+  if (source) { x.font = '500 34px Inter, system-ui, sans-serif'; x.fillStyle = 'rgba(251,251,248,.75)'; x.fillText(source.slice(0, 40), 60, H - 110); }
+  return new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/jpeg', 0.88))).arrayBuffer());
+}
+async function textEpub(title, source, text){
+  const chs = textChapters(title, text), enc = s => new TextEncoder().encode(s), uid = 'readalong-text-' + Date.now().toString(36);
+  const xhtml = (t, body) => `<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en"><head><title>${esc(t)}</title></head><body>${body}</body></html>`;
+  const files = [{ name: 'mimetype', data: enc('application/epub+zip') },
+    { name: 'META-INF/container.xml', data: enc('<?xml version="1.0"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>') },
+    { name: 'OEBPS/content.opf', data: enc(`<?xml version="1.0" encoding="utf-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:identifier id="uid">${uid}</dc:identifier><dc:title>${esc(title)}</dc:title>${source ? `<dc:creator>${esc(source)}</dc:creator>` : ''}<dc:language>en</dc:language>
+<meta property="dcterms:modified">${new Date().toISOString().slice(0, 19)}Z</meta><meta name="cover" content="cover"/></metadata><manifest>
+<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="cover" href="cover.jpg" media-type="image/jpeg" properties="cover-image"/>
+${chs.map((c, i) => `<item id="c${i}" href="c${i}.xhtml" media-type="application/xhtml+xml"/>`).join('\n')}</manifest><spine>${chs.map((c, i) => `<itemref idref="c${i}"/>`).join('')}</spine></package>`) },
+    { name: 'OEBPS/nav.xhtml', data: enc(xhtml(title, `<nav epub:type="toc"><ol>${chs.map((c, i) => `<li><a href="c${i}.xhtml">${esc(c.title)}</a></li>`).join('')}</ol></nav>`)) },
+    { name: 'OEBPS/cover.jpg', data: await textCover(title, source) },
+    ...chs.map((c, i) => ({ name: `OEBPS/c${i}.xhtml`, data: enc(xhtml(c.title, c.paras.map(p => `<p>${esc(p)}</p>`).join('\n'))) }))];
+  return new File([zipStored(files)], title.replace(/[\\/:*?"<>|#%{}]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) + '.epub', { type: 'application/epub+zip' });
+}
+function pasteSheet(){
+  const draft = store.get('pasteDraft', {});
+  sheet(`<h3>Paste text to listen to</h3>
+    <label class="field"><input type="text" id="ptitle" maxlength="120" placeholder="Title, e.g. &quot;Interview transcript&quot;" value="${esc(draft.title || '')}"></label>
+    <label class="field"><input type="text" id="psrc" maxlength="80" placeholder="Source or author (optional)" value="${esc(draft.source || '')}"></label>
+    <label class="field"><textarea class="big" id="ptext" placeholder="Paste an article, transcript or notes here. Start a line with # to begin a new section.">${esc(draft.text || '')}</textarea></label>
+    <p class="pcount" id="pcount"></p>
+    <div class="opts"><button id="pgo" class="cur">Make audio</button>${navigator.clipboard?.readText ? '<button id="pclip">Paste from clipboard</button>' : ''}<button id="pclear">Clear</button></div>
+    <p class="rvnote" id="pmsg" role="status">It goes to your Mac with your EPUBs and shows up in your library when it's ready, usually within minutes for an article.</p>`, el => {
+    const q = s => el.querySelector(s), save = () => store.set('pasteDraft', { title: q('#ptitle').value, source: q('#psrc').value, text: q('#ptext').value });
+    const count = () => { const w = (q('#ptext').value.match(/\S+/g) || []).length; q('#pcount').textContent = w ? `${w.toLocaleString()} words · about ${Math.max(1, Math.round(w / 160))} min of audio` : ''; };
+    count(); el.oninput = () => { save(); count(); };
+    el.onclick = async e => {
+      const msg = (m, err) => { q('#pmsg').textContent = m; q('#pmsg').style.color = err ? 'var(--warn)' : ''; };
+      if (e.target.closest('#pclear')) { store.set('pasteDraft', {}); pasteSheet(); return; }
+      if (e.target.closest('#pclip')) { try { const t = await navigator.clipboard.readText(); if (t) { q('#ptext').value = (q('#ptext').value ? q('#ptext').value + '\n' : '') + t; save(); count(); } } catch { msg('Tap in the text box and paste instead.', true); } return; }
+      if (!e.target.closest('#pgo')) return;
+      const title = q('#ptitle').value.trim(), source = q('#psrc').value.trim(), text = q('#ptext').value;
+      if (!title) { q('#ptitle').focus(); return msg('Give it a title so you can find it in your library.', true); }
+      if ((text.match(/\S+/g) || []).length < 20) { q('#ptext').focus(); return msg('Paste at least a few sentences.', true); }
+      if (!token()) return msg('Sign in first, so the text can go to your Drive and your Mac.', true);
+      q('#pgo').disabled = true; msg('Sending to your Mac…');
+      try { await uploadEpub(await textEpub(title, source, text)); store.set('pasteDraft', {}); $('#sheet').hidden = true;
+        say(title + ' is in the queue. Your Mac will pick it up within 5 minutes.'); setTimeout(refresh, 1500); }
+      catch (err) { q('#pgo').disabled = false; msg(err.auth ? 'Sign in again, then retry. Your text is saved.' : err.message, true); }
+    };
+  });
+}
+$('#pasteBtn').onclick = pasteSheet;
 $('#home').onclick = () => { sel = null; paintSel(); au.pause(); savePos(au.currentTime); pushPositions(); $('#reader').hidden = true; $('#lib').hidden = false; scrollTo(0, 0); refresh(); };
 let confirmSheet = () => sheet(`<h3>${esc(store.get('email') || 'Account')}</h3><div class="opts"><button id="so">Sign out</button></div>`,
   el => el.querySelector('#so').onclick = () => { store.set('tok', null); store.set('email', null); store.set('folders', null); store.set('fb', null); $('#sheet').hidden = true; remote = []; refresh(); });
