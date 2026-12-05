@@ -15,6 +15,30 @@
       "size": 71148117,
       "file": "a-christmas-carol.readalong.zip",
       "cover": "a-christmas-carol.jpg"
+    },
+    {
+      "title": "Alice’s Adventures in Wonderland",
+      "author": "Lewis Carroll",
+      "duration": 8226.554,
+      "size": 62344472,
+      "file": "alice-in-wonderland.readalong.zip",
+      "cover": "alice-in-wonderland.jpg"
+    },
+    {
+      "title": "The Time Machine",
+      "author": "H. G. Wells",
+      "duration": 10539.091,
+      "size": 81550801,
+      "file": "time-machine.readalong.zip",
+      "cover": "time-machine.jpg"
+    },
+    {
+      "title": "The Call of the Wild",
+      "author": "Jack London",
+      "duration": 10225.391,
+      "size": 78825465,
+      "file": "call-of-the-wild.readalong.zip",
+      "cover": "call-of-the-wild.jpg"
     }
   ]
 }
