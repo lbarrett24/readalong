@@ -15,6 +15,14 @@
       "size": 71148117,
       "file": "a-christmas-carol.readalong.zip",
       "cover": "a-christmas-carol.jpg"
+    },
+    {
+      "title": "Alice’s Adventures in Wonderland",
+      "author": "Lewis Carroll",
+      "duration": 8226.554,
+      "size": 62344472,
+      "file": "alice-in-wonderland.readalong.zip",
+      "cover": "alice-in-wonderland.jpg"
     }
   ]
 }
